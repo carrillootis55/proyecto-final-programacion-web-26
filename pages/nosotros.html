@@ -31,7 +31,7 @@
                     </svg>
                     <span>Buscar:</span>
                 </label>
-                <input type="search" id="buscador" class="barra-busqueda-superior__input" placeholder="Buscar modelos..." autocomplete="off">
+                <input type="search" id="buscador" class="barra-busqueda-superior__input" placeholder="Buscar..." autocomplete="off">
             </form>
         </div>
         
@@ -47,7 +47,14 @@
                 <ul class="menu__lista">
                     <li class="menu__item"><a class="menu__enlace" href="../index.html">Inicio</a></li>
                      <!-- <li class="menu__item"><a class="menu__enlace" href="formulario.html">Regístrate aquí</a></li>-->
-                    <li class="menu__item"><a class="menu__enlace" href="paquetes.html">Paquetes</a></li>
+                    <li class="menu__item menu__item--desplegable">
+                    <a class="menu__enlace" href="paquetes.html">Paquetes ▾</a>
+                    <ul class="submenu" aria-label="Submenú de Paquetes">
+                        <li class="submenu__item"><a class="submenu__enlace" href="paqueteexpress.html">Paquete Express ($700)</a></li>
+                        <li class="submenu__item"><a class="submenu__enlace" href="paquetecaminata.html">Paquete Caminata ($1,200)</a></li>
+                        <li class="submenu__item"><a class="submenu__enlace" href="paquetepremium.html">Paquete Premium ($2,000)</a></li>
+                    </ul>
+                </li>
                     <li class="menu__item"><a class="menu__enlace" href="fotografos.html">Fotógrafos</a></li>
                     <li class="menu__item"><a class="menu__enlace" href="modelos.html">Modelos</a></li>
                     <li class="menu__item"><a class="menu__enlace" href="fotografias.html">Fotografías</a></li>

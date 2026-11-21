@@ -67,14 +67,8 @@ document.addEventListener("DOMContentLoaded", () => {
         window.matchMedia &&
         window.matchMedia("(prefers-color-scheme: dark)").matches);
     btnTema.textContent = esOscuro ? "☀️" : "🌙";
-    btnTema.setAttribute(
-      "title",
-      esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro",
-    );
-    btnTema.setAttribute(
-      "aria-label",
-      esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro",
-    );
+    btnTema.setAttribute("title", esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+    btnTema.setAttribute("aria-label", esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
   };
 
   //Restaurar preferencia almacenada en localStorage
@@ -110,40 +104,28 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   /*==================================================
-Busqueda en toda la pagina sin redirecciones
+  Busqueda en toda la pagina sin redirecciones
 
-1.Consulta el contenido original de todas las páginas de Hormiga Visual
-(paquetes, fotógrafos, modelos, galerías, manifiesto, contacto).
-2.Al escribir un término, oculta temporalmente todo el contenido original
-de <main> (secciones, galerías, banners y elementos originales).
-3. Inserta los resultados al principio del contenido principal,
-inmediatamente después del navbar, sin alterar la URL ni redirigir.
-4. Mantiene visibles en todo momento: la barra de búsqueda, el navbar completo y el footer.
-5. Reutiliza el HTML y la información originales de cada elemento encontrado,
-adaptando las rutas relativas de imágenes y enlaces a la página activa.
-6. Muestra el mensaje "No se encontraron resultados." en la parte superior
-si no existe coincidencia alguna en el sitio.
-7. Al borrar el término, restaura de inmediato el contenido original de la página.
-==================================================
-*/
+  1.Consulta el contenido original de todas las páginas de Hormiga Visual
+  (paquetes, fotógrafos, modelos, galerías, manifiesto, contacto).
+  2.Al escribir un término, oculta temporalmente todo el contenido original
+  de <main> (secciones, galerías, banners y elementos originales).
+  3. Inserta los resultados al principio del contenido principal,
+  inmediatamente después del navbar, sin alterar la URL ni redirigir.
+  4. Mantiene visibles en todo momento: la barra de búsqueda, el navbar completo y el footer.
+  5. Reutiliza el HTML y la información originales de cada elemento encontrado,
+  adaptando las rutas relativas de imágenes y enlaces a la página activa.
+  6. Muestra el mensaje "No se encontraron resultados." en la parte superior
+  si no existe coincidencia alguna en el sitio.
+  7. Al borrar el término, restaura de inmediato el contenido original de la página.
+  ==================================================
+  */
 
   const CLAVE_STORAGE_BUSQUEDA = "termino_busqueda_global_hormiga";
 
   /*
     ==================================================
-    CATÁLOGO GLOBAL CON PLANTILLAS DE CADENA (TEMPLATE LITERALS)
-    Fecha: 29 de octubre de 2026
-
-    Se optimiza la legibilidad y mantenimiento del código sustituyendo las cadenas
-    de una sola línea con caracteres escapados (\r\n y comillas escapadas) por
-    plantillas de cadena literales de JavaScript (template literals con backticks `...`).
-
-    Se preserva íntegramente:
-    1. Estructura HTML original y elementos semánticos (article, figure, div, table, etc.).
-    2. Metodología BEM y todas las clases CSS correspondientes.
-    3. Atributos originales (src, alt, loading, tabindex, id, scope, etc.).
-    4. Rutas relativas de imágenes (../assets/imgIndex/...) y enlaces (paquetes, galería, WhatsApp).
-    5. Textos, detalles de servicios, precios y comentarios descriptivos internos.
+    CATÁLOGO GLOBAL CON PLANTILLAS DE CADENA
     ==================================================
     */
   const CATALOGO_ELEMENTOS_ORIGINALES = [
@@ -694,8 +676,7 @@ si no existe coincidencia alguna en el sitio.
       categoria: "nosotros",
       origen: "pages/nosotros.html",
       titulo: "Autenticidad sin Poses",
-      palabrasClave:
-        "nosotros principios pilares autenticidad sin poses relajada cercana honesta",
+      palabrasClave: "nosotros principios pilares autenticidad sin poses relajada cercana honesta",
       html: `<article class="pilar-card card">
                         <div class="pilar-card__icono">✹</div>
                         <h3 class="pilar-card__titulo">Autenticidad sin Poses</h3>
@@ -749,8 +730,7 @@ si no existe coincidencia alguna en el sitio.
       categoria: "contacto",
       origen: "pages/contacto.html",
       titulo: "Envíanos un Mensaje",
-      palabrasClave:
-        "contacto formulario mensaje cotizacion paquete express caminata premium personalizado dudas",
+      palabrasClave: "contacto formulario mensaje cotizacion paquete express caminata premium personalizado dudas",
       html: `<article class="contacto-tarjeta">
                     <h2 class="contacto-formulario-titulo">Envíanos un Mensaje</h2>
                     <p class="contacto-formulario-subtitulo">Te responderemos en menos de 24 horas hábiles.</p>
@@ -791,9 +771,7 @@ si no existe coincidencia alguna en el sitio.
   const buscador = document.querySelector("#buscador");
   const formBuscador = document.querySelector("#form-buscador");
   let mensajeSinResultados = document.querySelector("#mensaje-sin-resultados");
-  const mainContenido =
-    document.querySelector("main.contenido-principal") ||
-    document.querySelector("main");
+  const mainContenido = document.querySelector("main.contenido-principal") || document.querySelector("main");
 
   /**
    * Normaliza cadenas eliminando tildes/acentos y convirtiendo a minúsculas
@@ -809,9 +787,7 @@ si no existe coincidencia alguna en el sitio.
   //Pre-procesar texto indexable para cada elemento original del catálogo
   CATALOGO_ELEMENTOS_ORIGINALES.forEach((item) => {
     const textoLimpio = item.html.replace(/<[^>]+>/g, " ");
-    item.textoBuscable = normalizarTexto(
-      `${item.titulo} ${item.categoria} ${item.palabrasClave} ${textoLimpio}`,
-    );
+    item.textoBuscable = normalizarTexto(`${item.titulo} ${item.categoria} ${item.palabrasClave} ${textoLimpio}`);
   });
 
   /**
@@ -841,14 +817,8 @@ si no existe coincidencia alguna en el sitio.
     } else if (!destinoEsPages && origenEsPages) {
       //Desde pages/... hacia index.html
       res = res.replace(/src=["']\.\.\/assets\//g, 'src="./assets/');
-      res = res.replace(
-        /href=["']\.\.\/index\.html["']/g,
-        'href="__INDEX_ROOT__"',
-      );
-      res = res.replace(
-        /href=["']([a-zA-Z0-9_\-]+\.html)["']/g,
-        'href="pages/$1"',
-      );
+      res = res.replace(/href=["']\.\.\/index\.html["']/g, 'href="__INDEX_ROOT__"');
+      res = res.replace(/href=["']([a-zA-Z0-9_\-]+\.html)["']/g, 'href="pages/$1"');
       res = res.replace(/href=["']__INDEX_ROOT__["']/g, 'href="index.html"');
     }
     return res;
@@ -933,10 +903,7 @@ si no existe coincidencia alguna en el sitio.
 
     //Asegurar que la zona de resultados esté posicionada al principio absoluto de <main>
     if (mainContenido && mainContenido.firstElementChild !== zonaResultados) {
-      mainContenido.insertBefore(
-        zonaResultados,
-        mainContenido.firstElementChild,
-      );
+      mainContenido.insertBefore(zonaResultados, mainContenido.firstElementChild);
     }
 
     //3.Descomponer en palabras clave para soportar búsquedas compuestas
@@ -982,14 +949,9 @@ si no existe coincidencia alguna en el sitio.
 
       //Clasificar elementos para respetar su contenedor y maquetación original
       const paquetes = coincidencias.filter((c) => c.categoria === "paquete");
-      const horizontales = coincidencias.filter(
-        (c) => c.categoria === "fotografo" || c.categoria === "modelo",
-      );
+      const horizontales = coincidencias.filter((c) => c.categoria === "fotografo" || c.categoria === "modelo");
       const otros = coincidencias.filter(
-        (c) =>
-          c.categoria !== "paquete" &&
-          c.categoria !== "fotografo" &&
-          c.categoria !== "modelo",
+        (c) => c.categoria !== "paquete" && c.categoria !== "fotografo" && c.categoria !== "modelo",
       );
 
       //Renderizar paquetes en cuadrícula original
@@ -998,11 +960,7 @@ si no existe coincidencia alguna en el sitio.
         contenedorGrid.className = "grid-productos";
 
         paquetes.forEach((item) => {
-          const htmlAdaptado = adaptarRutasHtml(
-            item.html,
-            item.origen,
-            enPages,
-          );
+          const htmlAdaptado = adaptarRutasHtml(item.html, item.origen, enPages);
           const docNode = parser.parseFromString(htmlAdaptado, "text/html");
           const elemento = docNode.body.firstElementChild;
           if (elemento) {
@@ -1018,11 +976,7 @@ si no existe coincidencia alguna en el sitio.
         contenedorHoriz.className = "contenedor-tarjetas-horizontales";
 
         horizontales.forEach((item) => {
-          const htmlAdaptado = adaptarRutasHtml(
-            item.html,
-            item.origen,
-            enPages,
-          );
+          const htmlAdaptado = adaptarRutasHtml(item.html, item.origen, enPages);
           const docNode = parser.parseFromString(htmlAdaptado, "text/html");
           const elemento = docNode.body.firstElementChild;
           if (elemento) {
@@ -1035,11 +989,7 @@ si no existe coincidencia alguna en el sitio.
       // Renderizar otros elementos (galerías, manifiesto, contacto)
       if (otros.length > 0) {
         otros.forEach((item) => {
-          const htmlAdaptado = adaptarRutasHtml(
-            item.html,
-            item.origen,
-            enPages,
-          );
+          const htmlAdaptado = adaptarRutasHtml(item.html, item.origen, enPages);
           const docNode = parser.parseFromString(htmlAdaptado, "text/html");
           const elemento = docNode.body.firstElementChild;
           if (elemento) {

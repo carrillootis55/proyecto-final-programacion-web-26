@@ -392,7 +392,7 @@ a {
     transition: color 0.2s ease;
 }
 
-header#principal a {
+header#principal a:not(.boton-contacto):not(.menu__enlace--activo) {
     color: var(--color-texto);
 }
 
@@ -649,8 +649,15 @@ hr {
     border-bottom: 1px solid rgba(var(--color-casual-rgb), 0.2);
     box-shadow: 0 4px 15px rgba(var(--color-negro-rgb), 0.3);
     transition: background-color 0.25s ease, border-color 0.25s ease;
-
 }
+
+/* Mantener el mismo fondo de navegación en todas las páginas */
+    header#principal.navbar,
+    header#encabezado-principal.navbar {
+    background-color: var(--color-fondo-oscuro);
+    color: var(--color-texto);
+    }
+
 
 /* ========================================================== */
 /*Botón de cambio de modo claro / oscuro */
@@ -807,7 +814,7 @@ hr {
 }
 
 /* Pseudoelemento ::after para línea indicadora activa */
-.menu__enlace--activo {
+/*.menu__enlace--activo {
     color: var(--color-casual);
 }
 
@@ -821,6 +828,13 @@ hr {
     background-color: var(--color-casual);
     border-radius: 2px;
     box-shadow: 0 0 8px var(--color-casual);
+}
+*/
+
+/* Indicador de página actual */
+.menu__enlace--activo {
+    color: var(--color-casual);
+    font-weight: 700;
 }
 
 /* 
@@ -1757,7 +1771,7 @@ hr {
 
 .paquete-card__detalles {
     text-align: left;
-    background: rgba(var(--color-negro-rgb), 0.3);
+    background: rgba(var(--color-negro-rgb), 0.2);
     padding: 14px;
     border-radius: 6px;
     margin-bottom: 20px;
