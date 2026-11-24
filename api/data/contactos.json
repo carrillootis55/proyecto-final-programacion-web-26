@@ -1,0 +1,27 @@
+
+[
+    {
+        "id": 1,
+        "nombre": "Ana Martinez",
+        "email": "ana@correo.com",
+        "asunto": "caminata",
+        "mensaje": "Me gustaria cotizar el paquete caminata para diciembre.",
+        "fecha": "2026-11-20 10:30:00"
+    },
+    {
+        "id": 2,
+        "nombre": "Carlos Ramirez",
+        "email": "carlos@correo.com",
+        "asunto": "express",
+        "mensaje": "Quisiera conocer los horarios disponibles para una sesion.",
+        "fecha": "2026-11-21 12:00:00"
+    },
+    {
+        "id": 3,
+        "nombre": "Laura Hernandez",
+        "email": "laura@correo.com",
+        "asunto": "premium",
+        "mensaje": "Estoy interesada en contratar el paquete premium.",
+        "fecha": "2026-11-22 16:30:00"
+    }
+]

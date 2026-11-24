@@ -55,7 +55,7 @@ export function alertaContacto(nombre) {
   return Swal.fire({
     icon: "success",
     title: "¡Mensaje validado correctamente!",
-    text: `¡Gracias, ${nombre}! Tus datos han sido validados exitosamente en el formulario de contacto. (Validar despues).`,
+    text: `¡Gracias, ${nombre}! Tu mensaje ha sido recibido y guardado correctamente en nuestro servidor. Nos comunicaremos contigo a la brevedad.`,
     confirmButtonText: "Aceptar",
     confirmButtonColor: "#e9471b",
   });

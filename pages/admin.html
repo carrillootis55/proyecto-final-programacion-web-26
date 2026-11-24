@@ -95,12 +95,12 @@
                     <form id="form-login">
                         <div class="campo-grupo">
                             <label for="login-admin-user">Usuario o Correo:</label>
-                            <input class="campo-input" type="text" id="login-admin-user" required placeholder="admin" value="admin" autocomplete="username">
+                            <input class="campo-input" type="text" id="login-admin-user" required placeholder="Usuario administrador"  autocomplete="username">
                         </div>
 
                         <div class="campo-grupo">
                             <label for="login-admin-pass">Contraseña:</label>
-                            <input class="campo-input" type="password" id="login-admin-pass" required placeholder="••••••••" value="admin123" autocomplete="current-password">
+                            <input class="campo-input" type="password" id="login-admin-pass" required placeholder="Ingresa tu contraseña" autocomplete="current-password">
                         </div>
 
                       
@@ -146,9 +146,10 @@
                     <div class="admin-bloque-seccion">
                         <div class="admin-bloque-cabecera">
                             <div>
-                                <h3 class="admin-subtitulo-seccion">Solicitudes de Registro y Reservas</h3>
-                                <p class="admin-desc-seccion">Clientes que completaron el formulario en la web.</p>
+                                <h3 class="admin-subtitulo-seccion">Mensajes de contacto</h3>
+                                <p class="admin-desc-seccion">Mensajes privados enviados desde el formulario público.</p>
                             </div>
+                            <button id="btn-actualizar-mensajes" class="btn-submit btn-submit--compacto" type="button" > Actualizar mensajes </button>
                         </div>
 
                         <div class="admin-tabla-contenedor">
@@ -224,6 +225,9 @@
     <!-- filtrado de tarjetas y botón de modo claro/oscuro -->
     <!-- ========================================================== -->
     <script src="../js/aplicardom.js" defer></script>
+
+    <!-- Controlador del panel administrativo: autenticación y consumo de API -->
+    <script type="module" src="../js/admin/main.js"></script>
 
 </body>
 
