@@ -270,6 +270,165 @@ async function cargarMensajes() {
   }
 }
 
+
+// Funcion para editar un contacto registrado
+async function editarContacto(contacto) {
+
+    const resultado = await Swal.fire({
+        title: "Editar contacto",
+
+        html: `
+            <input id="editar-nombre"
+                class="swal2-input"
+                placeholder="Nombre">
+
+            <input id="editar-email"
+                class="swal2-input"
+                placeholder="Correo">
+
+            <select id="editar-asunto"
+                class="swal2-select">
+                <option value="express">Express</option>
+                <option value="caminata">Caminata</option>
+                <option value="premium">Premium</option>
+                <option value="otro">Otro</option>
+            </select>
+
+            <textarea id="editar-mensaje"
+                class="swal2-textarea"
+                placeholder="Mensaje"></textarea>
+        `,
+
+        showCancelButton: true,
+        confirmButtonText: "Guardar cambios",
+        cancelButtonText: "Cancelar",
+
+        didOpen: () => {
+
+            document.querySelector("#editar-nombre").value =
+                contacto.nombre;
+
+            document.querySelector("#editar-email").value =
+                contacto.email;
+
+            document.querySelector("#editar-asunto").value =
+                contacto.asunto;
+
+            document.querySelector("#editar-mensaje").value =
+                contacto.mensaje;
+        },
+
+        preConfirm: () => {
+
+            return {
+                nombre: document.querySelector("#editar-nombre").value.trim(),
+                email: document.querySelector("#editar-email").value.trim(),
+                asunto: document.querySelector("#editar-asunto").value,
+                mensaje: document.querySelector("#editar-mensaje").value.trim()
+            };
+        }
+    });
+
+    // Si se cancela, no realizar cambios
+    if (!resultado.isConfirmed) {
+        return;
+    }
+
+    try {
+
+        // Enviar los datos modificados a la API
+        const respuesta = await fetch(
+            `../api/contactos.php?id=${contacto.id}`,
+            {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                credentials: "same-origin",
+                body: JSON.stringify(resultado.value)
+            }
+        );
+
+        const datos = await respuesta.json();
+
+        if (!respuesta.ok) {
+            throw new Error(datos.error);
+        }
+
+        await Swal.fire(
+            "Contacto actualizado",
+            "Los cambios se guardaron correctamente.",
+            "success"
+        );
+
+        cargarMensajes();
+
+    } catch (error) {
+
+        Swal.fire(
+            "Error",
+            error.message,
+            "error"
+        );
+    }
+}
+
+
+// Funcion para eliminar un contacto registrado
+async function eliminarContacto(id) {
+
+    const confirmacion = await Swal.fire({
+        title: "¿Eliminar contacto?",
+        text: "Esta accion no se puede deshacer.",
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonText: "Si, eliminar",
+        cancelButtonText: "Cancelar",
+        confirmButtonColor: "#e9471b"
+    });
+
+    // Si se cancela, no eliminar
+    if (!confirmacion.isConfirmed) {
+        return;
+    }
+
+    try {
+
+        // Enviar la peticion DELETE a la API
+        const respuesta = await fetch(
+            `../api/contactos.php?id=${id}`,
+            {
+                method: "DELETE",
+                credentials: "same-origin"
+            }
+        );
+
+        if (!respuesta.ok) {
+
+            const datos = await respuesta.json();
+
+            throw new Error(datos.error);
+        }
+
+        await Swal.fire(
+            "Contacto eliminado",
+            "El registro se elimino correctamente.",
+            "success"
+        );
+
+        cargarMensajes();
+
+    } catch (error) {
+
+        Swal.fire(
+            "Error",
+            error.message,
+            "error"
+        );
+    }
+}
+
+
 /**
  * Renderiza los registros de mensajes en el cuerpo de la tabla.
  */
@@ -348,11 +507,41 @@ function renderizarTablaMensajes(mensajes) {
     });
 
     celdaAccion.appendChild(botonDetalle);
+    
+    // Boton para editar un contacto.
+    const botonEditar = document.createElement("button");
+
+    botonEditar.type = "button";
+    botonEditar.className = "btn-submit btn-submit--compacto";
+    botonEditar.textContent = "Editar";
+    botonEditar.style.margin = "4px";
+
+    botonEditar.addEventListener("click", () => {
+      editarContacto(contacto);
+    });
+
+    celdaAccion.appendChild(botonEditar);
+
+    // Boton para eliminar un contacto.
+    const botonEliminar = document.createElement("button");
+
+    botonEliminar.type = "button";
+    botonEliminar.className = "btn-reset btn-reset--peligro";
+    botonEliminar.textContent = "Eliminar";
+    botonEliminar.style.margin = "4px";
+
+    botonEliminar.addEventListener("click", () => {
+      eliminarContacto(contacto.id);
+    });
+
+    celdaAccion.appendChild(botonEliminar);
+
     fila.appendChild(celdaAccion);
 
     tablaMensajesBody.appendChild(fila);
   });
 }
+
 
 /**
  * Consulta un mensaje individual específico mediante su ID (GET /api/contactos.php?id=X)

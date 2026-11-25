@@ -1,0 +1,61 @@
+
+@host = http://localhost:8000
+@id = 4
+
+### Iniciar sesion como administrador (200)
+POST {{host}}/api/auth.php
+Content-Type: application/json
+
+{
+    "action": "login",
+    "usuario": "admin",
+    "password": "admin123"
+}
+
+### Consultar todos los contactos (200)
+GET {{host}}/api/contactos.php
+
+### Consultar un contacto por ID (200)
+GET {{host}}/api/contactos.php?id=1
+
+### Agregar un contacto (201)
+POST {{host}}/api/contactos.php
+Content-Type: application/json
+
+{
+    "nombre": "Cliente de prueba",
+    "email": "prueba@correo.com",
+    "asunto": "express",
+    "mensaje": "Me gustaria solicitar informacion sobre una sesion."
+}
+
+### Editar un contacto (200)
+PUT {{host}}/api/contactos.php?id={{id}}
+Content-Type: application/json
+
+{
+    "nombre": "Cliente actualizado",
+    "email": "prueba@correo.com",
+    "asunto": "premium",
+    "mensaje": "Ahora me interesa contratar el paquete premium."
+}
+
+### Consultar el contacto actualizado (200)
+GET {{host}}/api/contactos.php?id={{id}}
+
+### Eliminar un contacto (204)
+DELETE {{host}}/api/contactos.php?id={{id}}
+
+### Comprobar que el contacto fue eliminado (404)
+GET {{host}}/api/contactos.php?id={{id}}
+
+### Probar datos invalidos (422)
+POST {{host}}/api/contactos.php
+Content-Type: application/json
+
+{
+    "nombre": "",
+    "email": "correo-invalido",
+    "asunto": "express",
+    "mensaje": ""
+}
