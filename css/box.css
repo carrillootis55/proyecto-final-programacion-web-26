@@ -915,3 +915,55 @@
         color: var(--color-texto-secundario);
     }
 }
+
+
+/*Estilos para navegación por pestañas del panel y carruseles independientes. */
+.admin-nav-tabs {
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.carrusel-controles {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.carrusel-btn {
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--color-casual-rgb), .55);
+    background: rgba(var(--color-casual-rgb), .14);
+    color: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .2s ease, transform .15s ease;
+}
+
+.carrusel-btn:hover:not(:disabled) {
+    background: var(--color-casual);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.carrusel-btn:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.carrusel-indicador {
+    font-size: .92rem;
+    font-weight: 600;
+    opacity: .85;
+    min-width: 60px;
+    text-align: center;
+}
+
+.carrusel-estado {
+    text-align: center;
+    padding: 32px 16px;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, .08);
+}

@@ -12,9 +12,10 @@ function conectar(): PDO
 
     // Obtener los datos de configuracion
     $config = require __DIR__ . '/config.php';
+    $port = $config['port'] ?? 3306;
 
     // Datos necesarios para la conexion
-    $dsn = "mysql:host={$config['host']};"
+    $dsn = "mysql:host={$config['host']};port={$port};"
          . "dbname={$config['db']};charset=utf8mb4";
 
     // Crear la conexion con PDO

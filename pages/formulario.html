@@ -79,129 +79,65 @@
             <!-- Banner del Formulario de Administración -->
             <section class="banner-pagina">
                 <small class="banner-pagina__subtitulo">SISTEMA ADMINISTRATIVO</small>
-                <h1 class="banner-pagina__titulo">Crear Nuevo Perfil de Administrador</h1>
-                <p class="banner-pagina__desc">Formulario oficial para el alta de nuevas cuentas de gestión interna, asignación de credenciales seguras y configuración de privilegios en Hormiga Visual.</p>
+                <h1 class="banner-pagina__titulo">Crear Nuevo Usuario Interno</h1>
+                <!-- Formulario administrativo protegido conectado a api/usuarios.php -->
+                <p class="banner-pagina__desc">Formulario exclusivo para administradores: alta de cuentas internas, asignación de roles (admin, gestor_catalogo, gestor_contenido) y credenciales seguras.</p>
             </section>
 
             <!-- Contenedor del Formulario Semántico -->
             <section class="formulario-contenedor">
 
-                <form class="formulario-registro" action="admin.html" method="POST">
-                    
-                    <!-- FIELDSET 1: Datos Personales y de Contacto  -->
+                <!-- Aviso si no es administrador autenticado -->
+                <div id="acceso-restringido" class="admin-auth-caja admin-oculto">
+                    <h2 class="admin-subtitulo-seccion">Acceso Restringido</h2>
+                    <p style="margin: 12px 0;">Debes iniciar sesión como administrador para acceder a este formulario.</p>
+                    <a class="btn-submit" href="admin.html" style="display:inline-block; text-decoration:none;">Ir al Portal de Administración</a>
+                </div>
+
+                <form id="form-crear-usuario" class="formulario-registro admin-oculto" novalidate>
+
                     <fieldset>
-                        <legend>1. Datos Personales y de Contacto</legend>
-                        
+                        <legend>1. Datos de Cuenta y Acceso</legend>
+
                         <div class="campo-grupo">
-                            <label for="admin-nombre">Nombre completo del administrador: *</label>
-                            <input class="campo-input" type="text" id="admin-nombre" name="nombre_completo" placeholder="Ej. Ana Victoria Romero" required autofocus autocomplete="name">
+                            <label for="admin-username">Nombre de usuario (4 a 50 caracteres): *</label>
+                            <input class="campo-input" type="text" id="admin-username" name="nombre_usuario" placeholder="Ej. aromero_catalogo" minlength="4" maxlength="50" required autocomplete="username">
                         </div>
 
                         <div class="campo-grupo">
                             <label for="admin-email">Correo electrónico: *</label>
-                            <input class="campo-input" type="email" id="admin-email" name="correo" placeholder="ejemplo@gmail.com.com" required autocomplete="email">
+                            <input class="campo-input" type="email" id="admin-email" name="correo" placeholder="usuario@hormigavisual.local" maxlength="120" required autocomplete="email">
                         </div>
 
                         <div class="campo-grupo">
-                            <label for="admin-telefono">Teléfono celular directo (10 dígitos): *</label>
-                            <input class="campo-input" type="tel" id="admin-telefono" name="telefono_contacto" placeholder="Ej. 6121234567" maxlength="10" pattern="[0-9]{10}" required autocomplete="tel">
-                        </div>
-
-                        <div class="campo-grupo">
-                            <label for="admin-fecha">Fecha de asignación o alta en el sistema: *</label>
-                            <input class="campo-input" type="date" id="admin-fecha" name="fecha_alta" min="2026-01-01" max="2030-12-31" required>
+                            <label for="admin-password">Contraseña segura (mínimo 8 caracteres): *</label>
+                            <input class="campo-input" type="password" id="admin-password" name="password" placeholder="Mínimo 8 caracteres" minlength="8" required autocomplete="new-password">
                         </div>
                     </fieldset>
 
-                    <!-- FIELDSET 2: Credenciales de Acceso y Seguridad -->
                     <fieldset>
-                        <legend>2. Credenciales de Seguridad y Acceso</legend>
+                        <legend>2. Rol y Estado en el Sistema</legend>
 
                         <div class="campo-grupo">
-                            <label for="admin-username">Nombre de usuario (mínimo 4 caracteres): *</label>
-                            <input class="campo-input" type="text" id="admin-username" name="usuario_admin" placeholder="Ej. aromero_admin" minlength="4" maxlength="20" required autocomplete="username">
-                        </div>
-
-                        <div class="campo-grupo">
-                            <label for="admin-password">Contraseña de acceso seguro (mínimo 8 caracteres): *</label>
-                            <input class="campo-input" type="password" id="admin-password" name="password_admin" placeholder="Crea una contraseña alfanumérica segura" minlength="8" required autocomplete="new-password">
-                        </div>
-
-                        <div class="campo-grupo">
-                            <label for="admin-pin">PIN numérico de seguridad (4 dígitos): *</label>
-                            <input class="campo-input" type="number" id="admin-pin" name="pin_seguridad" placeholder="Ej. 7421" min="1000" max="9999" step="1" required>
-                        </div>
-                    </fieldset>
-
-                    <!-- FIELDSET 3: Rol, Departamento y Permisos -->
-                    <fieldset>
-                        <legend>3. Rol, Privilegios y Departamento</legend>
-
-                        <!-- Menú desplegable <select> con <option> -->
-                        <div class="campo-grupo">
-                            <label for="admin-rol">Rol administrativo asignado: *</label>
-                            <select class="campo-select" id="admin-rol" name="rol_administrador" required>
-                                <option value="" disabled selected>Selecciona un rol administrativo...</option>
-                                <option value="superadmin">Superadministrador (Control total del portal)</option>
-                                <option value="editor_contenido">Editor de Contenido y Fotografías</option>
-                                <option value="coordinador">Coordinador de Servicios y Portafolios</option>
-                                <option value="soporte">Administrador de Atención y Contacto</option>
+                            <label for="admin-rol">Rol asignado: *</label>
+                            <select class="campo-select" id="admin-rol" name="id_rol" required>
+                                <option value="" disabled selected>Cargando roles...</option>
                             </select>
                         </div>
 
-                        <!-- Lista de sugerencias con <datalist>  -->
                         <div class="campo-grupo">
-                            <label for="admin-departamento">Departamento o área interna: *</label>
-                            <input class="campo-input" list="lista-departamentos" id="admin-departamento" name="departamento" placeholder="Escribe o selecciona tu área..." required>
-                            <datalist id="lista-departamentos">
-                                <option value="Dirección Creativa y Fotografía">
-                                <option value="Postproducción, Retoque y Color">
-                                <option value="Gestión de Modelos y Contenido">
-                                <option value="Atención a Clientes y Citas">
-                                <option value="Auditoría y Soporte Web">
-                            </datalist>
-                        </div>
-
-                        <!-- Opciones de radio buttons <input type="radio">  -->
-                        <div class="campo-grupo">
-                            <label>Nivel de privilegios y autorización en el sistema: *</label>
-                            <div class="opciones-radio">
-                                <label class="opcion-radio" for="nivel-1">
-                                    <input type="radio" id="nivel-1" name="nivel_permisos" value="1" checked>
-                                    <span>Nivel 1 (Consulta y Reportería)</span>
-                                </label>
-                                
-                                <label class="opcion-radio" for="nivel-2">
-                                    <input type="radio" id="nivel-2" name="nivel_permisos" value="2">
-                                    <span>Nivel 2 (Edición de Portafolio)</span>
-                                </label>
-                                
-                                <label class="opcion-radio" for="nivel-3">
-                                    <input type="radio" id="nivel-3" name="nivel_permisos" value="3">
-                                    <span>Nivel 3 (Acceso Maestro Total)</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- Área de texto <textarea>  -->
-                        <div class="campo-grupo">
-                            <label for="admin-funciones">Notas o responsabilidades asignadas (opcional):</label>
-                            <textarea class="campo-textarea" id="admin-funciones" name="funciones_asignadas" rows="4" cols="50" placeholder="Describe las responsabilidades del nuevo administrador (ej. encargado de actualizar fotos de calle, revisión de enlaces, etc.)."></textarea>
-                        </div>
-
-                        <!-- Casilla de verificación <input type="checkbox">  -->
-                        <div class="campo-grupo campo-grupo--espaciado">
-                            <label class="campo-checkbox" for="chk-confidencialidad">
-                                <input type="checkbox" id="chk-confidencialidad" name="acepta_confidencialidad" required>
-                                <span>Certifico que este nuevo perfil administrativo cumple con los lineamientos de seguridad y el acuerdo de confidencialidad institucional de Hormiga Visual *</span>
-                            </label>
+                            <label for="admin-estado">Estado inicial de la cuenta: *</label>
+                            <select class="campo-select" id="admin-estado" name="estado" required>
+                                <option value="ACTIVO" selected>ACTIVO</option>
+                                <option value="INACTIVO">INACTIVO</option>
+                            </select>
                         </div>
                     </fieldset>
 
-                    <!-- Botones de envío y reinicio -->
                     <div class="formulario-acciones">
-                        <button class="btn-submit" type="submit">Crear Perfil de Administrador</button>
+                        <button class="btn-submit" type="submit">Crear Usuario</button>
                         <button class="btn-reset" type="reset">Limpiar Formulario</button>
+                        <a class="btn-reset" href="admin.html" style="text-decoration:none; display:inline-flex; align-items:center;">Volver al Panel</a>
                     </div>
 
                 </form>
@@ -241,6 +177,8 @@
     <!-- filtrado de tarjetas y botón de modo claro/oscuro -->
     <!-- ========================================================== -->
     <script src="../js/aplicardom.js" defer></script>
+    <!-- Controlador protegido del formulario de usuarios -->
+    <script type="module" src="../js/admin/formulario.js"></script>
 
 </body>
 

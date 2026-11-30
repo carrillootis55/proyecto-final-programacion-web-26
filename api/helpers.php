@@ -1,82 +1,269 @@
 <?php
+// helpers.php ampliado con roles reales (admin,
+// gestor_catalogo, gestor_contenido), verificación de permisos por operación,
+// tokens CSRF y cabeceras CORS seguras para entorno local Apache.
+
+// ============================================================
+// CABECERAS CORS PARA ENTORNO LOCAL (XAMPP)
+// ============================================================
 
 /**
- * Envía una respuesta  en formato JSON con el código de estado HTTP correspondiente.
+ * Establece las cabeceras para permitir peticiones desde el mismo origen bajo XAMPP.
+ * En producción se debe restringir Access-Control-Allow-Origin al dominio real.
  */
-function responder($datos, $codigo = 200) {
+function establecerCabeceras(): void {
+    if (!headers_sent()) {
+        header('Access-Control-Allow-Origin: *');
+        header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
+        header('Access-Control-Allow-Credentials: true');
+        header('Vary: Origin');
+    }
+    // Responder a preflight OPTIONS de inmediato
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
+// ============================================================
+// RESPUESTA JSON
+// ============================================================
+
+/**
+ * Envía una respuesta en formato JSON con el código HTTP indicado y detiene la ejecución.
+ */
+function responder($datos, int $codigo = 200): void {
     http_response_code($codigo);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($datos, JSON_UNESCAPED_UNICODE);
+    echo json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
+// ============================================================
+// SESIÓN SEGURA
+// ============================================================
+
 /**
- * Inicia la sesión de PHP de manera segura si aún no ha sido iniciada.
- * Configura opciones de cookies seguras (HttpOnly, SameSite).
+ * Inicia la sesión PHP de forma segura (HttpOnly, SameSite=Lax).
+ * Se permite secure=false en entorno local HTTP.
  */
-function iniciarSesionSegura() {
+function iniciarSesionSegura(): void {
     if (session_status() === PHP_SESSION_NONE) {
-        $opcionesCookie = [
+        session_set_cookie_params([
             'lifetime' => 0,
             'path'     => '/',
             'domain'   => '',
-            'secure'   => false, // Permitido en entorno local de desarrollo HTTP
+            'secure'   => false,   // true en producción HTTPS
             'httponly' => true,
             'samesite' => 'Lax'
-        ];
-        session_set_cookie_params($opcionesCookie);
+        ]);
         session_start();
     }
 }
 
+// ============================================================
+// VERIFICACIÓN DE AUTENTICACIÓN Y ROLES
+// ============================================================
+
 /**
- * Comprueba si la solicitud actual proviene de un administrador debidamente autenticado.
+ * Comprueba si existe una sesión de usuario activa y válida.
+ * Retorna true si el usuario está autenticado, false en caso contrario.
  */
-function esAdminAutenticado(): bool {
+function estaAutenticado(): bool {
     iniciarSesionSegura();
-    return !empty($_SESSION['admin_autenticado']) && $_SESSION['admin_autenticado'] === true;
+    return !empty($_SESSION['hv_autenticado']) && $_SESSION['hv_autenticado'] === true;
 }
 
 /**
+ * Retorna el rol del usuario autenticado o null si no hay sesión.
+ * Roles posibles: 'admin', 'gestor_catalogo', 'gestor_contenido'.
+ */
+function obtenerRolSesion(): ?string {
+    iniciarSesionSegura();
+    return $_SESSION['hv_rol'] ?? null;
+}
+
+/**
+ * Retorna el ID del usuario autenticado o null si no hay sesión.
+ */
+function obtenerIdUsuarioSesion(): ?int {
+    iniciarSesionSegura();
+    return isset($_SESSION['hv_id_usuario']) ? (int) $_SESSION['hv_id_usuario'] : null;
+}
+
+/**
+ * Verifica autenticación o responde 401 y detiene.
+ */
+function requerirAutenticacion(): void {
+    if (!estaAutenticado()) {
+        responder(['error' => 'Acceso no autorizado. Inicia sesión para continuar.'], 401);
+    }
+}
+
+/**
+ * Verifica que el usuario autenticado tenga rol de administrador.
+ * Responde 403 y detiene si no lo tiene.
+ */
+function requerirAdmin(): void {
+    requerirAutenticacion();
+    if (obtenerRolSesion() !== 'admin') {
+        responder(['error' => 'Permisos insuficientes. Se requiere rol de administrador.'], 403);
+    }
+}
+
+/**
+ * Verifica que el usuario tenga al menos uno de los roles permitidos.
+ */
+function requerirRol(array $rolesPermitidos): void {
+    requerirAutenticacion();
+    $rolActual = obtenerRolSesion();
+    if (!in_array($rolActual, $rolesPermitidos, true)) {
+        responder(['error' => 'Permisos insuficientes para esta operación.'], 403);
+    }
+}
+
+/**
+ * Verifica si el usuario autenticado es administrador.
+ * Compatible con helpers anteriores (esAdminAutenticado).
+ * NUEVO - 29 de noviembre de 2026: consulta sesión real de DB, no credenciales fijas.
+ */
+function esAdminAutenticado(): bool {
+    return estaAutenticado() && obtenerRolSesion() === 'admin';
+}
+
+// ============================================================
+// PROTECCIÓN CSRF
+// ============================================================
+
+/**
+ * Genera y almacena un token CSRF en sesión si no existe.
+ * Retorna el token actual.
+ */
+function obtenerTokenCSRF(): string {
+    iniciarSesionSegura();
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+/**
+ * Verifica el token CSRF enviado en la cabecera X-CSRF-Token o en el cuerpo.
+ * Responde 403 si no es válido.
+ */
+function verificarCSRF(): void {
+    iniciarSesionSegura();
+    $tokenRecibido = $_SERVER['HTTP_X_CSRF_TOKEN']
+        ?? $_POST['csrf_token']
+        ?? '';
+    $tokenEsperado = $_SESSION['csrf_token'] ?? '';
+
+    if (empty($tokenEsperado) || !hash_equals($tokenEsperado, $tokenRecibido)) {
+        responder(['error' => 'Token de seguridad inválido o expirado.'], 403);
+    }
+}
+
+// ============================================================
+// LECTURA DE CUERPO JSON
+// ============================================================
+
+/**
+ * Lee y decodifica el cuerpo de la petición como JSON.
+ * Si el cuerpo no es JSON válido, responde 400 y detiene.
+ */
+function leerCuerpoJSON(): array {
+    $cuerpo = file_get_contents('php://input');
+    if ($cuerpo === false || trim($cuerpo) === '') {
+        responder(['error' => 'El cuerpo de la solicitud está vacío.'], 400);
+    }
+    $datos = json_decode($cuerpo, true);
+    if (!is_array($datos)) {
+        responder(['error' => 'El cuerpo de la solicitud no es un JSON válido.'], 400);
+    }
+    return $datos;
+}
+
+// ============================================================
+// VALIDACIÓN DE PARÁMETROS
+// ============================================================
+
+/**
+ * Valida y retorna un ID entero positivo desde $_GET o responde 400.
+ */
+function obtenerIdGet(string $param = 'id'): int {
+    $val = $_GET[$param] ?? '';
+    if (!ctype_digit((string) $val) || (int) $val <= 0) {
+        responder(['error' => "Parámetro '$param' inválido. Se requiere un entero positivo."], 400);
+    }
+    return (int) $val;
+}
+
+/**
+ * Verifica que un campo de texto tenga longitud dentro de los límites.
+ * Retorna el valor limpio (trim) o null si falla la validación.
+ */
+function validarTexto(string $valor, int $min = 1, int $max = 255): ?string {
+    $limpio = trim($valor);
+    $longitud = mb_strlen($limpio);
+    if ($longitud < $min || $longitud > $max) {
+        return null;
+    }
+    return $limpio;
+}
+
+/**
+ * Convierte valores DECIMAL de MySQL (devueltos como string) a float.
+ * Aplica a campos de precio o valores numéricos en resultados de PDO.
+ */
+function convertirDecimales(array &$fila, array $campos): void {
+    foreach ($campos as $campo) {
+        if (isset($fila[$campo])) {
+            $fila[$campo] = (float) $fila[$campo];
+        }
+    }
+}
+
+// ============================================================
+// ARCHIVOS JSON (legado - mantenido para compatibilidad)
+// ============================================================
+
+/**
  * Lee y decodifica un archivo JSON de forma segura.
+ *
  */
 function leerJsonArchivo(string $rutaArchivo): array {
     if (!file_exists($rutaArchivo)) {
         return [];
     }
-
     $contenido = @file_get_contents($rutaArchivo);
     if ($contenido === false) {
         throw new Exception("No se pudo leer el archivo de datos.");
     }
-
     $contenidoTrim = trim($contenido);
     if ($contenidoTrim === '') {
         return [];
     }
-
     $datos = json_decode($contenidoTrim, true);
     if (json_last_error() !== JSON_ERROR_NONE || !is_array($datos)) {
         throw new Exception("El archivo de datos contiene un formato JSON inválido.");
     }
-
     return $datos;
 }
 
 /**
- * Guarda datos en un archivo JSON con bloqueo exclusivo y formato ordenado.
+ * Guarda datos en un archivo JSON con bloqueo exclusivo.
+ * 
  */
 function guardarJsonArchivo(string $rutaArchivo, array $datos): bool {
     $directorio = dirname($rutaArchivo);
     if (!is_dir($directorio)) {
         @mkdir($directorio, 0777, true);
     }
-
     $json = json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     if ($json === false) {
         return false;
     }
-
     $resultado = @file_put_contents($rutaArchivo, $json, LOCK_EX);
     return $resultado !== false;
 }

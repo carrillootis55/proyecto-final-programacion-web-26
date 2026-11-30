@@ -1,39 +1,45 @@
-/*
-
-Controlador JavaScript del admin (pages/admin.html).
-Gestiona el inicio de sesión contra la API en PHP (POST /api/auth.php),
-la verificación de sesión activa (GET /api/auth.php),
-el cierre de sesión (POST /api/auth.php con action: logout),
-la consulta de todos los mensajes (GET /api/contactos.php),
-la consulta de un mensaje específico por su identificador
-
-- Autenticación administrativa desde PHP.
-- Mantenimiento y cierre de sesión.
-- Consulta GET de todos los registros privados.
-- Consulta GET de un registro específico por ID.
-- Actualización manual de la bandeja de mensajes.
-- Métodos seguros de renderizado en JavaScript (sin innerHTML con datos de usuario).
-
-*/
+// Controlador completo del panel administrativo (pages/admin.html).
+// Integra autenticación real contra MySQL (api/auth.php), control de interfaz según rol
+// (admin, gestor_catalogo, gestor_contenido), protección CSRF en operaciones de escritura,
+// manejo seguro de respuestas 204 y CRUD completo para Contactos, Paquetes, Fotografías,
+// Fotógrafos, Modelos y Usuarios.
 
 import Swal from "../../node_modules/sweetalert2/dist/sweetalert2.esm.all.js";
 
-// Referencias a elementos del DOM
+// =========================================================
+// ESTADO GLOBAL DE SESIÓN (en memoria)
+// =========================================================
+let csrfToken = "";
+let rolActual = "";
+let usuarioActual = "";
+
+// Referencias DOM principales
 const contenedorAuth = document.querySelector("#admin-auth");
 const contenedorDashboard = document.querySelector("#admin-dashboard");
 const nombreUsuarioDisplay = document.querySelector("#admin-nombre-usuario");
+const rolBadgeDisplay = document.querySelector("#admin-rol-badge");
 const btnCerrarSesion = document.querySelector("#btn-cerrar-sesion");
-const btnActualizarMensajes = document.querySelector("#btn-actualizar-mensajes");
-const tablaMensajesBody = document.querySelector("#tabla-solicitudes-body");
-const listaPaquetesAdmin = document.querySelector("#lista-paquetes-admin");
-
-// Formularios y pestañas de autenticación
-const tabLogin = document.querySelector("#tab-login");
-const tabRegister = document.querySelector("#tab-register");
 const formLogin = document.querySelector("#form-login");
-const formRegister = document.querySelector("#form-register");
 const inputLoginUser = document.querySelector("#login-admin-user");
 const inputLoginPass = document.querySelector("#login-admin-pass");
+const navTabs = document.querySelector("#admin-nav-tabs");
+
+// Contenedores de secciones
+const tablaMensajesBody = document.querySelector("#tabla-solicitudes-body");
+const btnActualizarMensajes = document.querySelector("#btn-actualizar-mensajes");
+const listaPaquetesAdmin = document.querySelector("#lista-paquetes-admin");
+const tablaFotografiasBody = document.querySelector("#tabla-fotografias-body");
+const listaFotografosAdmin = document.querySelector("#lista-fotografos-admin");
+const listaModelosAdmin = document.querySelector("#lista-modelos-admin");
+const tablaUsuariosBody = document.querySelector("#tabla-usuarios-body");
+const resumenTarjetas = document.querySelector("#resumen-tarjetas");
+const resumenBienvenida = document.querySelector("#resumen-bienvenida");
+
+const ETIQUETAS_ROL = {
+  admin: "ADMINISTRADOR (CONTROL TOTAL)",
+  gestor_catalogo: "GESTOR DE CATÁLOGO (PAQUETES Y FOTÓGRAFOS)",
+  gestor_contenido: "GESTOR DE CONTENIDO (FOTOGRAFÍAS Y MODELOS)",
+};
 
 function sanitizarTexto(texto) {
   if (typeof texto !== "string") return "";
@@ -46,33 +52,97 @@ function sanitizarTexto(texto) {
 }
 
 /**
- * Alterna entre la pestaña de Inicio de Sesión y la de Registro.
+ * Helper centralizado para peticiones fetch con sesión y CSRF.
+ * Maneja HTTP 204 sin cuerpo y sesión expirada (401).
  */
-function alternarPestaña(tabPestaña) {
-  if (!tabLogin || !tabRegister || !formLogin || !formRegister) return;
+async function apiFetch(url, opciones = {}) {
+  const metodo = (opciones.method || "GET").toUpperCase();
+  const headers = { ...(opciones.headers || {}) };
 
-  if (tabPestaña === "login") {
-    tabLogin.classList.add("admin-tab--activo");
-    tabRegister.classList.remove("admin-tab--activo");
-    formLogin.classList.remove("admin-oculto");
-    formRegister.classList.add("admin-oculto");
-  } else {
-    tabRegister.classList.add("admin-tab--activo");
-    tabLogin.classList.remove("admin-tab--activo");
-    formRegister.classList.remove("admin-oculto");
-    formLogin.classList.add("admin-oculto");
+  if (metodo !== "GET" && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+
+  const esFormData = opciones.body instanceof FormData;
+  if (!esFormData && opciones.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const respuesta = await fetch(url, {
+    ...opciones,
+    method: metodo,
+    headers,
+    credentials: "same-origin",
+  });
+
+  if (respuesta.status === 401) {
+    actualizarVistaSesion(false);
+    throw new Error("Tu sesión expiró o no tienes autorización. Inicia sesión nuevamente.");
+  }
+
+  if (respuesta.status === 204) {
+    return null;
+  }
+
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    throw new Error(datos.error || `Error HTTP ${respuesta.status}`);
+  }
+
+  return datos;
+}
+
+// =========================================================
+// SESIÓN Y NAVEGACIÓN POR ROLES
+// =========================================================
+function aplicarPermisosInterfaz() {
+  if (!navTabs) return;
+
+  const botones = navTabs.querySelectorAll("[data-seccion]");
+  botones.forEach((btn) => {
+    const rolesPermitidos = btn.dataset.roles ? btn.dataset.roles.split(",") : null;
+    const permitido = !rolesPermitidos || rolesPermitidos.includes(rolActual);
+    btn.classList.toggle("admin-oculto", !permitido);
+  });
+
+  if (rolBadgeDisplay) {
+    rolBadgeDisplay.textContent = ETIQUETAS_ROL[rolActual] || `SESIÓN ACTIVA (${rolActual})`;
+  }
+  if (resumenBienvenida) {
+    resumenBienvenida.textContent = `Sesión iniciada como ${usuarioActual} (${ETIQUETAS_ROL[rolActual] || rolActual}).`;
   }
 }
 
-/**
- * Muestra u oculta el panel de administración según el estado de la sesión.
- */
-function actualizarVistaSesion(autenticado, usuario = "") {
+function mostrarSeccion(nombreSeccion) {
+  if (!navTabs) return;
+
+  navTabs.querySelectorAll("[data-seccion]").forEach((btn) => {
+    btn.classList.toggle("admin-tab--activo", btn.dataset.seccion === nombreSeccion);
+  });
+
+  document.querySelectorAll("#admin-dashboard > .admin-bloque-seccion").forEach((sec) => {
+    sec.classList.toggle("admin-oculto", sec.id !== `sec-${nombreSeccion}`);
+  });
+}
+
+function actualizarVistaSesion(autenticado, usuario = "", rol = "", token = "") {
   if (autenticado) {
+    usuarioActual = usuario;
+    rolActual = rol;
+    if (token) csrfToken = token;
+
     if (contenedorAuth) contenedorAuth.classList.add("admin-oculto");
     if (contenedorDashboard) contenedorDashboard.classList.remove("admin-oculto");
     if (nombreUsuarioDisplay) nombreUsuarioDisplay.textContent = usuario;
+
+    aplicarPermisosInterfaz();
+    mostrarSeccion("resumen");
+    cargarModulosPermitidos();
   } else {
+    usuarioActual = "";
+    rolActual = "";
+    csrfToken = "";
+
     if (contenedorDashboard) contenedorDashboard.classList.add("admin-oculto");
     if (contenedorAuth) contenedorAuth.classList.remove("admin-oculto");
     if (nombreUsuarioDisplay) nombreUsuarioDisplay.textContent = "";
@@ -80,9 +150,92 @@ function actualizarVistaSesion(autenticado, usuario = "") {
   }
 }
 
-/**
- * Comprueba con el servidor si existe una sesión de administrador activa (GET /api/auth.php).
- */
+async function cargarModulosPermitidos() {
+  const tareas = [cargarMensajes()];
+
+  if (rolActual === "admin" || rolActual === "gestor_catalogo") {
+    tareas.push(cargarPaquetesAdmin(), cargarFotografosAdmin());
+  }
+  if (rolActual === "admin" || rolActual === "gestor_contenido") {
+    tareas.push(cargarFotografiasAdmin(), cargarModelosAdmin());
+  }
+  if (rolActual === "admin") {
+    tareas.push(cargarUsuariosAdmin());
+  }
+
+  await Promise.allSettled(tareas);
+  actualizarResumen();
+}
+
+function actualizarResumen() {
+  if (!resumenTarjetas) return;
+  resumenTarjetas.replaceChildren();
+
+  const items = [
+    {
+      titulo: "Mensajes de Contacto",
+      seccion: "contactos",
+      valor: tablaMensajesBody?.querySelectorAll("tr[data-id]").length ?? 0,
+      roles: ["admin", "gestor_catalogo", "gestor_contenido"],
+    },
+    {
+      titulo: "Paquetes Activos",
+      seccion: "paquetes",
+      valor: listaPaquetesAdmin?.children.length ?? 0,
+      roles: ["admin", "gestor_catalogo"],
+    },
+    {
+      titulo: "Fotografías en Galería",
+      seccion: "fotografias",
+      valor: tablaFotografiasBody?.querySelectorAll("tr[data-id]").length ?? 0,
+      roles: ["admin", "gestor_contenido"],
+    },
+    {
+      titulo: "Fotógrafos",
+      seccion: "fotografos",
+      valor: listaFotografosAdmin?.children.length ?? 0,
+      roles: ["admin", "gestor_catalogo"],
+    },
+    {
+      titulo: "Modelos",
+      seccion: "modelos",
+      valor: listaModelosAdmin?.children.length ?? 0,
+      roles: ["admin", "gestor_contenido"],
+    },
+    {
+      titulo: "Usuarios Internos",
+      seccion: "usuarios",
+      valor: tablaUsuariosBody?.querySelectorAll("tr[data-id]").length ?? 0,
+      roles: ["admin"],
+    },
+  ];
+
+  items.forEach((item) => {
+    if (!item.roles.includes(rolActual)) return;
+    const card = document.createElement("article");
+    card.className = "paquete-card card";
+    card.style.maxWidth = "100%";
+    card.style.cursor = "pointer";
+
+    const h4 = document.createElement("h4");
+    h4.className = "paquete-card__titulo";
+    h4.textContent = item.titulo;
+
+    const num = document.createElement("p");
+    num.className = "paquete-card__precio";
+    num.textContent = String(item.valor);
+
+    const accion = document.createElement("button");
+    accion.type = "button";
+    accion.className = "btn-submit btn-submit--compacto";
+    accion.textContent = "Administrar";
+    accion.addEventListener("click", () => mostrarSeccion(item.seccion));
+
+    card.append(h4, num, accion);
+    resumenTarjetas.appendChild(card);
+  });
+}
+
 async function verificarSesionActiva() {
   try {
     const respuesta = await fetch("../api/auth.php", {
@@ -92,21 +245,18 @@ async function verificarSesionActiva() {
 
     if (respuesta.ok) {
       const datos = await respuesta.json();
-      actualizarVistaSesion(true, datos.usuario || "admin");
-      cargarMensajes();
-      cargarPaquetesAdmin();
+      actualizarVistaSesion(true, datos.usuario, datos.rol, datos.csrf_token);
     } else {
+      const datos = await respuesta.json().catch(() => ({}));
+      if (datos.csrf_token) csrfToken = datos.csrf_token;
       actualizarVistaSesion(false);
     }
   } catch (error) {
-    console.warn("No se pudo verificar el estado de la sesión con la API:", error.message);
+    console.warn("No se pudo verificar el estado de la sesión:", error.message);
     actualizarVistaSesion(false);
   }
 }
 
-/**
- * Inicia la sesión administrativa enviando las credenciales a la API (POST /api/auth.php).
- */
 async function iniciarSesion(evento) {
   evento.preventDefault();
 
@@ -117,7 +267,7 @@ async function iniciarSesion(evento) {
     Swal.fire({
       icon: "warning",
       title: "Campos incompletos",
-      text: "Por favor, ingresa tu usuario y contraseña de administrador.",
+      text: "Ingresa tu usuario o correo y tu contraseña.",
       confirmButtonColor: "#e9471b",
     });
     return;
@@ -127,32 +277,25 @@ async function iniciarSesion(evento) {
     const respuesta = await fetch("../api/auth.php", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "login",
-        usuario,
-        password,
-      }),
+      body: JSON.stringify({ action: "login", usuario, password }),
       credentials: "same-origin",
     });
 
     const resultado = await respuesta.json();
-
     if (!respuesta.ok) {
-      throw new Error(resultado.error || `Error de autenticación (código ${respuesta.status})`);
+      throw new Error(resultado.error || `Error de autenticación (${respuesta.status})`);
     }
 
-    actualizarVistaSesion(true, resultado.usuario || usuario);
+    if (inputLoginPass) inputLoginPass.value = "";
+    actualizarVistaSesion(true, resultado.usuario, resultado.rol, resultado.csrf_token);
 
     Swal.fire({
       icon: "success",
       title: "¡Bienvenido al Panel de Control!",
-      text: `Sesión iniciada correctamente como ${resultado.usuario || usuario}.`,
-      timer: 2000,
+      text: `Sesión iniciada como ${resultado.usuario} (${resultado.rol}).`,
+      timer: 1800,
       showConfirmButton: false,
     });
-
-    cargarMensajes();
-    cargarPaquetesAdmin();
   } catch (error) {
     Swal.fire({
       icon: "error",
@@ -163,9 +306,6 @@ async function iniciarSesion(evento) {
   }
 }
 
-/**
- * Cierra la sesión activa del administrador (POST /api/auth.php action: logout).
- */
 async function cerrarSesion() {
   const confirmacion = await Swal.fire({
     icon: "question",
@@ -187,458 +327,247 @@ async function cerrarSesion() {
       body: JSON.stringify({ action: "logout" }),
       credentials: "same-origin",
     });
-
+  } catch (e) {
+    console.error("Error al cerrar sesión:", e);
+  } finally {
     actualizarVistaSesion(false);
-
     Swal.fire({
       icon: "info",
       title: "Sesión finalizada",
       text: "Has cerrado sesión correctamente.",
-      timer: 1800,
+      timer: 1500,
       showConfirmButton: false,
     });
-  } catch (error) {
-    console.error("Error al cerrar sesión:", error);
-    actualizarVistaSesion(false);
   }
 }
 
-/**
- * Consulta todos los mensajes de contacto almacenados en la API (GET /api/contactos.php).
- * Protegido contra accesos no autorizados (HTTP 401).
- */
+// =========================================================
+// MÓDULO 1: CONTACTOS (CRUD)
+// =========================================================
 async function cargarMensajes() {
   if (!tablaMensajesBody) return false;
-
-  // Mostrar estado de carga.
   tablaMensajesBody.replaceChildren();
 
   const filaCargando = document.createElement("tr");
   const celdaCargando = document.createElement("td");
-
   celdaCargando.colSpan = 7;
   celdaCargando.textContent = "Consultando mensajes...";
   celdaCargando.style.textAlign = "center";
   celdaCargando.style.padding = "20px";
-
   filaCargando.appendChild(celdaCargando);
   tablaMensajesBody.appendChild(filaCargando);
 
   try {
-    const respuesta = await fetch("../api/contactos.php", {
-      method: "GET",
-      credentials: "same-origin",
-    });
-
-    // Comprobar si la sesión administrativa expiró.
-    if (respuesta.status === 401) {
-      actualizarVistaSesion(false);
-
-      throw new Error("Tu sesión expiró. Inicia sesión nuevamente.");
-    }
-
-    if (!respuesta.ok) {
-      const error = await respuesta.json().catch(() => ({}));
-
-      throw new Error(error.error || `Error HTTP ${respuesta.status}`);
-    }
-
-    const mensajes = await respuesta.json();
-
-    // Mostrar los registros recibidos.
+    const mensajes = await apiFetch("../api/contactos.php");
     renderizarTablaMensajes(mensajes);
-
     return true;
   } catch (error) {
-    console.error("Error al cargar mensajes:", error);
-
     tablaMensajesBody.replaceChildren();
-
     const filaError = document.createElement("tr");
     const celdaError = document.createElement("td");
-
     celdaError.colSpan = 7;
-    celdaError.textContent = `Error al cargar mensajes: ${error.message}`;
-
+    celdaError.textContent = `Error: ${error.message}`;
     celdaError.style.textAlign = "center";
     celdaError.style.padding = "20px";
-
     filaError.appendChild(celdaError);
     tablaMensajesBody.appendChild(filaError);
-
     return false;
   }
 }
 
-
-// Funcion para editar un contacto registrado
-async function editarContacto(contacto) {
-
-    const resultado = await Swal.fire({
-        title: "Editar contacto",
-
-        html: `
-            <input id="editar-nombre"
-                class="swal2-input"
-                placeholder="Nombre">
-
-            <input id="editar-email"
-                class="swal2-input"
-                placeholder="Correo">
-
-            <select id="editar-asunto"
-                class="swal2-select">
-                <option value="express">Express</option>
-                <option value="caminata">Caminata</option>
-                <option value="premium">Premium</option>
-                <option value="otro">Otro</option>
-            </select>
-
-            <textarea id="editar-mensaje"
-                class="swal2-textarea"
-                placeholder="Mensaje"></textarea>
-        `,
-
-        showCancelButton: true,
-        confirmButtonText: "Guardar cambios",
-        cancelButtonText: "Cancelar",
-
-        didOpen: () => {
-
-            document.querySelector("#editar-nombre").value =
-                contacto.nombre;
-
-            document.querySelector("#editar-email").value =
-                contacto.email;
-
-            document.querySelector("#editar-asunto").value =
-                contacto.asunto;
-
-            document.querySelector("#editar-mensaje").value =
-                contacto.mensaje;
-        },
-
-        preConfirm: () => {
-
-            return {
-                nombre: document.querySelector("#editar-nombre").value.trim(),
-                email: document.querySelector("#editar-email").value.trim(),
-                asunto: document.querySelector("#editar-asunto").value,
-                mensaje: document.querySelector("#editar-mensaje").value.trim()
-            };
-        }
-    });
-
-    // Si se cancela, no realizar cambios
-    if (!resultado.isConfirmed) {
-        return;
-    }
-
-    try {
-
-        // Enviar los datos modificados a la API
-        const respuesta = await fetch(
-            `../api/contactos.php?id=${contacto.id}`,
-            {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                credentials: "same-origin",
-                body: JSON.stringify(resultado.value)
-            }
-        );
-
-        const datos = await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(datos.error);
-        }
-
-        await Swal.fire(
-            "Contacto actualizado",
-            "Los cambios se guardaron correctamente.",
-            "success"
-        );
-
-        cargarMensajes();
-
-    } catch (error) {
-
-        Swal.fire(
-            "Error",
-            error.message,
-            "error"
-        );
-    }
-}
-
-
-// Funcion para eliminar un contacto registrado
-async function eliminarContacto(id) {
-
-    const confirmacion = await Swal.fire({
-        title: "¿Eliminar contacto?",
-        text: "Esta accion no se puede deshacer.",
-        icon: "warning",
-        showCancelButton: true,
-        confirmButtonText: "Si, eliminar",
-        cancelButtonText: "Cancelar",
-        confirmButtonColor: "#e9471b"
-    });
-
-    // Si se cancela, no eliminar
-    if (!confirmacion.isConfirmed) {
-        return;
-    }
-
-    try {
-
-        // Enviar la peticion DELETE a la API
-        const respuesta = await fetch(
-            `../api/contactos.php?id=${id}`,
-            {
-                method: "DELETE",
-                credentials: "same-origin"
-            }
-        );
-
-        if (!respuesta.ok) {
-
-            const datos = await respuesta.json();
-
-            throw new Error(datos.error);
-        }
-
-        await Swal.fire(
-            "Contacto eliminado",
-            "El registro se elimino correctamente.",
-            "success"
-        );
-
-        cargarMensajes();
-
-    } catch (error) {
-
-        Swal.fire(
-            "Error",
-            error.message,
-            "error"
-        );
-    }
-}
-
-
-/**
- * Renderiza los registros de mensajes en el cuerpo de la tabla.
- */
 function renderizarTablaMensajes(mensajes) {
   if (!tablaMensajesBody) return;
-
   tablaMensajesBody.replaceChildren();
 
   if (!Array.isArray(mensajes) || mensajes.length === 0) {
     const filaVacia = document.createElement("tr");
     const celdaVacia = document.createElement("td");
-
     celdaVacia.colSpan = 7;
     celdaVacia.textContent = "No hay mensajes de contacto registrados.";
-
     celdaVacia.style.textAlign = "center";
     celdaVacia.style.padding = "20px";
-
     filaVacia.appendChild(celdaVacia);
     tablaMensajesBody.appendChild(filaVacia);
-
     return;
   }
 
   mensajes.forEach((contacto) => {
     const fila = document.createElement("tr");
+    fila.dataset.id = String(contacto.id);
 
-    // Columna ID.
-    const celdaId = document.createElement("td");
-    celdaId.textContent = `#${contacto.id}`;
-    fila.appendChild(celdaId);
+    const cId = document.createElement("td");
+    cId.textContent = `#${contacto.id}`;
 
-    // Columna fecha.
-    const celdaFecha = document.createElement("td");
-    celdaFecha.textContent = contacto.fecha || "Sin fecha";
-    fila.appendChild(celdaFecha);
+    const cFecha = document.createElement("td");
+    cFecha.textContent = contacto.fecha || "Sin fecha";
 
-    // Columna nombre.
-    const celdaNombre = document.createElement("td");
-    celdaNombre.textContent = contacto.nombre || "";
-    fila.appendChild(celdaNombre);
+    const cNombre = document.createElement("td");
+    cNombre.textContent = contacto.nombre || "";
 
-    // Columna correo.
-    const celdaEmail = document.createElement("td");
-    celdaEmail.textContent = contacto.email || "";
-    fila.appendChild(celdaEmail);
+    const cEmail = document.createElement("td");
+    cEmail.textContent = contacto.email || "";
 
-    // Columna asunto.
-    const celdaAsunto = document.createElement("td");
-    celdaAsunto.textContent = contacto.asunto || "General";
-    fila.appendChild(celdaAsunto);
+    const cAsunto = document.createElement("td");
+    cAsunto.textContent = contacto.asunto || "otro";
 
-    // Columna mensaje.
-    const celdaMensaje = document.createElement("td");
+    const cMensaje = document.createElement("td");
+    const msg = String(contacto.mensaje || "");
+    cMensaje.textContent = msg.length > 55 ? msg.substring(0, 52) + "..." : msg;
+    cMensaje.title = msg;
 
-    const mensaje = String(contacto.mensaje || "");
+    const cAccion = document.createElement("td");
 
-    celdaMensaje.textContent = mensaje.length > 55 ? mensaje.substring(0, 52) + "..." : mensaje;
+    const btnVer = document.createElement("button");
+    btnVer.type = "button";
+    btnVer.className = "btn-submit btn-submit--compacto";
+    btnVer.textContent = "Ver Detalle";
+    btnVer.addEventListener("click", () => consultarMensajePorId(contacto.id));
 
-    celdaMensaje.title = mensaje;
+    const btnEditar = document.createElement("button");
+    btnEditar.type = "button";
+    btnEditar.className = "btn-submit btn-submit--compacto";
+    btnEditar.textContent = "Editar";
+    btnEditar.style.margin = "4px";
+    btnEditar.addEventListener("click", () => editarContacto(contacto));
 
-    fila.appendChild(celdaMensaje);
+    const btnEliminar = document.createElement("button");
+    btnEliminar.type = "button";
+    btnEliminar.className = "btn-reset btn-reset--peligro";
+    btnEliminar.textContent = "Eliminar";
+    btnEliminar.style.margin = "4px";
+    btnEliminar.addEventListener("click", () => eliminarContacto(contacto.id));
 
-    // Columna acción.
-    const celdaAccion = document.createElement("td");
-
-    const botonDetalle = document.createElement("button");
-
-    botonDetalle.type = "button";
-    botonDetalle.className = "btn-submit btn-submit--compacto";
-
-    botonDetalle.textContent = "Ver Detalle";
-
-    botonDetalle.addEventListener("click", () => {
-      consultarMensajePorId(contacto.id);
-    });
-
-    celdaAccion.appendChild(botonDetalle);
-    
-    // Boton para editar un contacto.
-    const botonEditar = document.createElement("button");
-
-    botonEditar.type = "button";
-    botonEditar.className = "btn-submit btn-submit--compacto";
-    botonEditar.textContent = "Editar";
-    botonEditar.style.margin = "4px";
-
-    botonEditar.addEventListener("click", () => {
-      editarContacto(contacto);
-    });
-
-    celdaAccion.appendChild(botonEditar);
-
-    // Boton para eliminar un contacto.
-    const botonEliminar = document.createElement("button");
-
-    botonEliminar.type = "button";
-    botonEliminar.className = "btn-reset btn-reset--peligro";
-    botonEliminar.textContent = "Eliminar";
-    botonEliminar.style.margin = "4px";
-
-    botonEliminar.addEventListener("click", () => {
-      eliminarContacto(contacto.id);
-    });
-
-    celdaAccion.appendChild(botonEliminar);
-
-    fila.appendChild(celdaAccion);
-
+    cAccion.append(btnVer, btnEditar, btnEliminar);
+    fila.append(cId, cFecha, cNombre, cEmail, cAsunto, cMensaje, cAccion);
     tablaMensajesBody.appendChild(fila);
   });
 }
 
-
-/**
- * Consulta un mensaje individual específico mediante su ID (GET /api/contactos.php?id=X)
- * y muestra sus detalles en un diálogo de SweetAlert2.
- */
 async function consultarMensajePorId(id) {
   try {
-    const respuesta = await fetch(`../api/contactos.php?id=${encodeURIComponent(id)}`, {
-      method: "GET",
-      credentials: "same-origin",
-    });
+    const registro = await apiFetch(`../api/contactos.php?id=${encodeURIComponent(id)}`);
+    const div = document.createElement("div");
+    div.style.textAlign = "left";
+    div.style.lineHeight = "1.6";
 
-    if (!respuesta.ok) {
-      const err = await respuesta.json().catch(() => ({}));
-      throw new Error(err.error || `No se pudo obtener el mensaje (código ${respuesta.status})`);
-    }
+    const p1 = document.createElement("p");
+    p1.innerHTML = `<strong>ID:</strong> #${sanitizarTexto(String(registro.id))} &nbsp;|&nbsp; <strong>Fecha:</strong> ${sanitizarTexto(registro.fecha || "")}`;
+    const p2 = document.createElement("p");
+    p2.innerHTML = `<strong>Cliente:</strong> ${sanitizarTexto(registro.nombre)}`;
+    const p3 = document.createElement("p");
+    p3.innerHTML = `<strong>Correo:</strong> ${sanitizarTexto(registro.email)}`;
+    const p4 = document.createElement("p");
+    p4.innerHTML = `<strong>Asunto:</strong> ${sanitizarTexto(registro.asunto)}`;
 
-    const registro = await respuesta.json();
+    const bloque = document.createElement("div");
+    bloque.textContent = registro.mensaje;
+    bloque.style.background = "rgba(128,128,128,0.12)";
+    bloque.style.padding = "12px";
+    bloque.style.borderRadius = "6px";
+    bloque.style.whiteSpace = "pre-wrap";
+    bloque.style.marginTop = "8px";
 
-    // Renderizado del contenido del modal construyendo elementos seguros
-    const contenedorDetalle = document.createElement("div");
-    contenedorDetalle.style.textAlign = "left";
-    contenedorDetalle.style.fontSize = "0.95rem";
-    contenedorDetalle.style.lineHeight = "1.6";
-
-    const pIdFecha = document.createElement("p");
-    pIdFecha.innerHTML = `<strong>ID:</strong> #${sanitizarTexto(String(registro.id))} &nbsp;|&nbsp; <strong>Fecha:</strong> ${sanitizarTexto(registro.fecha)}`;
-
-    const pCliente = document.createElement("p");
-    pCliente.innerHTML = `<strong>Cliente:</strong> ${sanitizarTexto(registro.nombre)}`;
-
-    const pEmail = document.createElement("p");
-    pEmail.innerHTML = `<strong>Correo:</strong> ${sanitizarTexto(registro.email)}`;
-
-    const pAsunto = document.createElement("p");
-    pAsunto.innerHTML = `<strong>Asunto:</strong> ${sanitizarTexto(registro.asunto)}`;
-
-    const separador = document.createElement("hr");
-    separador.style.margin = "12px 0";
-    separador.style.borderColor = "rgba(255,255,255,0.15)";
-
-    const pMensajeTitulo = document.createElement("p");
-    pMensajeTitulo.innerHTML = `<strong>Mensaje Completo:</strong>`;
-
-    const bloqueMensaje = document.createElement("div");
-    bloqueMensaje.textContent = registro.mensaje; // Inserción segura sin innerHTML
-    bloqueMensaje.style.background = "rgba(255,255,255,0.06)";
-    bloqueMensaje.style.padding = "12px";
-    bloqueMensaje.style.borderRadius = "6px";
-    bloqueMensaje.style.whiteSpace = "pre-wrap";
-    bloqueMensaje.style.marginTop = "6px";
-
-    contenedorDetalle.append(pIdFecha, pCliente, pEmail, pAsunto, separador, pMensajeTitulo, bloqueMensaje);
-
+    div.append(p1, p2, p3, p4, bloque);
     Swal.fire({
       title: `Detalle del Mensaje #${registro.id}`,
-      html: contenedorDetalle,
+      html: div,
       confirmButtonText: "Cerrar",
       confirmButtonColor: "#e9471b",
     });
   } catch (error) {
-    Swal.fire({
-      icon: "error",
-      title: "Error al consultar mensaje",
-      text: error.message,
-      confirmButtonColor: "#e9471b",
-    });
+    Swal.fire("Error", error.message, "error");
   }
 }
 
-/**
- * Carga el catálogo de paquetes en la cuadrícula del panel administrativo (GET /api/paquetes.php).
- */
-async function cargarPaquetesAdmin() {
-  if (!listaPaquetesAdmin) return;
+async function editarContacto(contacto) {
+  const res = await Swal.fire({
+    title: "Editar contacto",
+    html: `
+      <input id="editar-nombre" class="swal2-input" placeholder="Nombre">
+      <input id="editar-email" class="swal2-input" placeholder="Correo">
+      <select id="editar-asunto" class="swal2-select">
+        <option value="express">Express</option>
+        <option value="caminata">Caminata</option>
+        <option value="premium">Premium</option>
+        <option value="otro">Otro</option>
+      </select>
+      <textarea id="editar-mensaje" class="swal2-textarea" placeholder="Mensaje"></textarea>
+    `,
+    showCancelButton: true,
+    confirmButtonText: "Guardar cambios",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#editar-nombre").value = contacto.nombre;
+      document.querySelector("#editar-email").value = contacto.email;
+      document.querySelector("#editar-asunto").value = contacto.asunto;
+      document.querySelector("#editar-mensaje").value = contacto.mensaje;
+    },
+    preConfirm: () => ({
+      nombre: document.querySelector("#editar-nombre").value.trim(),
+      email: document.querySelector("#editar-email").value.trim(),
+      asunto: document.querySelector("#editar-asunto").value,
+      mensaje: document.querySelector("#editar-mensaje").value.trim(),
+    }),
+  });
+
+  if (!res.isConfirmed) return;
 
   try {
-    const respuesta = await fetch("../api/paquetes.php");
-    if (!respuesta.ok) return;
+    await apiFetch(`../api/contactos.php?id=${contacto.id}`, {
+      method: "PUT",
+      body: JSON.stringify(res.value),
+    });
+    await Swal.fire("Contacto actualizado", "Los cambios se guardaron en MySQL.", "success");
+    await cargarMensajes();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
 
-    const paquetes = await respuesta.json();
-    if (!Array.isArray(paquetes)) return;
+async function eliminarContacto(id) {
+  const conf = await Swal.fire({
+    title: "¿Eliminar contacto?",
+    text: "Esta acción eliminará el registro de MySQL.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
 
+  try {
+    await apiFetch(`../api/contactos.php?id=${id}`, { method: "DELETE" });
+    await Swal.fire("Contacto eliminado", "El registro se eliminó correctamente.", "success");
+    await cargarMensajes();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+// =========================================================
+// MÓDULO 2: PAQUETES (CRUD)
+// =========================================================
+async function cargarPaquetesAdmin() {
+  if (!listaPaquetesAdmin) return;
+  try {
+    const paquetes = await apiFetch("../api/paquetes.php");
     listaPaquetesAdmin.replaceChildren();
 
     paquetes.forEach((p) => {
       const tarjeta = document.createElement("article");
-      tarjeta.className = "paquete-card";
+      tarjeta.className = "paquete-card card";
       tarjeta.style.maxWidth = "100%";
 
       const titulo = document.createElement("h3");
       titulo.className = "paquete-card__titulo";
-      titulo.textContent = p.nombre;
+      titulo.textContent = `${p.nombre} (${p.badge})`;
 
       const precio = document.createElement("p");
       precio.className = "paquete-card__precio";
-      precio.textContent = `$${p.precio.toLocaleString("en-US")} `;
+      precio.textContent = `$${Number(p.precio).toLocaleString("en-US")} `;
       const smallMoneda = document.createElement("small");
       smallMoneda.textContent = p.moneda;
       precio.appendChild(smallMoneda);
@@ -647,11 +576,694 @@ async function cargarPaquetesAdmin() {
       resumen.className = "paquete-card__resumen";
       resumen.textContent = p.resumen;
 
-      tarjeta.append(titulo, precio, resumen);
+      const acciones = document.createElement("div");
+      acciones.style.display = "flex";
+      acciones.style.gap = "8px";
+      acciones.style.marginTop = "12px";
+
+      const btnEdit = document.createElement("button");
+      btnEdit.type = "button";
+      btnEdit.className = "btn-submit btn-submit--compacto";
+      btnEdit.textContent = "Editar";
+      btnEdit.addEventListener("click", () => abrirModalPaquete(p));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-reset btn-reset--peligro";
+      btnDel.textContent = "Eliminar";
+      btnDel.addEventListener("click", () => eliminarPaquete(p));
+
+      acciones.append(btnEdit, btnDel);
+      tarjeta.append(titulo, precio, resumen, acciones);
       listaPaquetesAdmin.appendChild(tarjeta);
     });
   } catch (error) {
-    console.warn("No se pudo cargar la vista previa de paquetes en el admin:", error.message);
+    console.warn("Error al cargar paquetes:", error.message);
+  }
+}
+
+async function abrirModalPaquete(paquete = null) {
+  const esEdicion = Boolean(paquete);
+  const detallesTexto = paquete?.detalles
+    ? paquete.detalles.map((d) => `${d.destacado} | ${d.texto}`).join("\n")
+    : "10 fotografías | editadas\n1 hora | de sesión";
+
+  const res = await Swal.fire({
+    title: esEdicion ? `Editar Paquete: ${paquete.nombre}` : "Nuevo Paquete",
+    html: `
+      <input id="paq-slug" class="swal2-input" placeholder="Slug (ej. sesion-pareja)">
+      <input id="paq-nombre" class="swal2-input" placeholder="Nombre (ej. PAREJA)">
+      <input id="paq-badge" class="swal2-input" placeholder="Badge (ej. POPULAR)">
+      <input id="paq-precio" type="number" step="0.01" class="swal2-input" placeholder="Precio MXN">
+      <input id="paq-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
+      <textarea id="paq-resumen" class="swal2-textarea" placeholder="Resumen del paquete"></textarea>
+      <textarea id="paq-detalles" class="swal2-textarea" placeholder="Detalles (uno por línea: Destacado | texto)"></textarea>
+    `,
+    showCancelButton: true,
+    confirmButtonText: esEdicion ? "Guardar" : "Crear Paquete",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#paq-slug").value = paquete?.slug || "";
+      document.querySelector("#paq-nombre").value = paquete?.nombre || "";
+      document.querySelector("#paq-badge").value = paquete?.badge || "";
+      document.querySelector("#paq-precio").value = paquete?.precio ?? "";
+      document.querySelector("#paq-imagen").value = paquete?.imagen || "assets/imgIndex/DSC_0586.jpg";
+      document.querySelector("#paq-resumen").value = paquete?.resumen || "";
+      document.querySelector("#paq-detalles").value = detallesTexto;
+    },
+    preConfirm: () => {
+      const lineas = document
+        .querySelector("#paq-detalles")
+        .value.split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const detalles = lineas.map((l, idx) => {
+        const [destacado, ...resto] = l.split("|");
+        return {
+          destacado: (destacado || "").trim(),
+          texto: resto.join("|").trim(),
+          orden: idx + 1,
+        };
+      });
+
+      return {
+        slug: document.querySelector("#paq-slug").value.trim(),
+        nombre: document.querySelector("#paq-nombre").value.trim(),
+        badge: document.querySelector("#paq-badge").value.trim(),
+        precio: Number(document.querySelector("#paq-precio").value),
+        moneda: "MXN",
+        imagen: document.querySelector("#paq-imagen").value.trim(),
+        alt: `Paquete ${document.querySelector("#paq-nombre").value.trim()} Hormiga Visual`,
+        resumen: document.querySelector("#paq-resumen").value.trim(),
+        detalles,
+      };
+    },
+  });
+
+  if (!res.isConfirmed) return;
+
+  try {
+    if (esEdicion) {
+      await apiFetch(`../api/paquetes.php?id=${paquete.id_paquete}`, {
+        method: "PUT",
+        body: JSON.stringify(res.value),
+      });
+    } else {
+      await apiFetch("../api/paquetes.php", {
+        method: "POST",
+        body: JSON.stringify(res.value),
+      });
+    }
+    await Swal.fire("Guardado", "El paquete se actualizó en MySQL.", "success");
+    await cargarPaquetesAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+async function eliminarPaquete(paquete) {
+  const conf = await Swal.fire({
+    title: `¿Eliminar paquete "${paquete.nombre}"?`,
+    text: "También se eliminarán sus detalles asociados.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
+
+  try {
+    await apiFetch(`../api/paquetes.php?id=${paquete.id_paquete}`, { method: "DELETE" });
+    await Swal.fire("Eliminado", "El paquete fue eliminado.", "success");
+    await cargarPaquetesAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+// =========================================================
+// MÓDULO 3: FOTOGRAFÍAS (CRUD + SUBIDA SEGURA)
+// =========================================================
+async function cargarFotografiasAdmin() {
+  if (!tablaFotografiasBody) return;
+  try {
+    const fotos = await apiFetch("../api/fotografias.php");
+    tablaFotografiasBody.replaceChildren();
+
+    if (!fotos.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.textContent = "No hay fotografías registradas.";
+      td.style.textAlign = "center";
+      tr.appendChild(td);
+      tablaFotografiasBody.appendChild(tr);
+      return;
+    }
+
+    fotos.forEach((f) => {
+      const tr = document.createElement("tr");
+      tr.dataset.id = String(f.id_fotografia);
+
+      const tdId = document.createElement("td");
+      tdId.textContent = `#${f.id_fotografia}`;
+
+      const tdImg = document.createElement("td");
+      const img = document.createElement("img");
+      img.src = `../${f.ruta}`;
+      img.alt = f.titulo || "Fotografía";
+      img.style.width = "64px";
+      img.style.height = "48px";
+      img.style.objectFit = "cover";
+      img.style.borderRadius = "4px";
+      tdImg.appendChild(img);
+
+      const tdTit = document.createElement("td");
+      tdTit.textContent = f.titulo || "(Sin título)";
+
+      const tdOri = document.createElement("td");
+      tdOri.textContent = f.orientacion;
+
+      const tdOrd = document.createElement("td");
+      tdOrd.textContent = String(f.orden);
+
+      const tdCred = document.createElement("td");
+      tdCred.textContent = [f.nombre_fotografo, f.nombre_modelo].filter(Boolean).join(" / ") || "—";
+
+      const tdAcc = document.createElement("td");
+      const btnEd = document.createElement("button");
+      btnEd.type = "button";
+      btnEd.className = "btn-submit btn-submit--compacto";
+      btnEd.textContent = "Editar";
+      btnEd.style.margin = "4px";
+      btnEd.addEventListener("click", () => abrirModalFotografia(f));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-reset btn-reset--peligro";
+      btnDel.textContent = "Eliminar";
+      btnDel.style.margin = "4px";
+      btnDel.addEventListener("click", () => eliminarFotografia(f));
+
+      tdAcc.append(btnEd, btnDel);
+      tr.append(tdId, tdImg, tdTit, tdOri, tdOrd, tdCred, tdAcc);
+      tablaFotografiasBody.appendChild(tr);
+    });
+  } catch (error) {
+    console.warn("Error al cargar fotografías:", error.message);
+  }
+}
+
+async function abrirModalFotografia(foto = null) {
+  const esEdicion = Boolean(foto);
+
+  const res = await Swal.fire({
+    title: esEdicion ? `Editar Fotografía #${foto.id_fotografia}` : "Subir / Agregar Fotografía",
+    html: `
+      <input id="foto-titulo" class="swal2-input" placeholder="Título (ej. Retrato en Malecón)">
+      <input id="foto-desc" class="swal2-input" placeholder="Descripción breve">
+      <select id="foto-orientacion" class="swal2-select">
+        <option value="vertical">Vertical</option>
+        <option value="horizontal">Horizontal</option>
+      </select>
+      <input id="foto-orden" type="number" class="swal2-input" placeholder="Orden (ej. 1)">
+      ${esEdicion ? '<input id="foto-ruta" class="swal2-input" placeholder="Ruta imagen">' : '<input id="foto-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file"><input id="foto-ruta" class="swal2-input" placeholder="O escribe ruta existente (opcional si subes archivo)">'}
+    `,
+    showCancelButton: true,
+    confirmButtonText: esEdicion ? "Guardar cambios" : "Guardar Fotografía",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#foto-titulo").value = foto?.titulo || "";
+      document.querySelector("#foto-desc").value = foto?.descripcion || "";
+      document.querySelector("#foto-orientacion").value = foto?.orientacion || "vertical";
+      document.querySelector("#foto-orden").value = foto?.orden ?? 0;
+      const rutaInput = document.querySelector("#foto-ruta");
+      if (rutaInput) rutaInput.value = foto?.ruta || "";
+    },
+    preConfirm: () => {
+      const titulo = document.querySelector("#foto-titulo").value.trim();
+      const descripcion = document.querySelector("#foto-desc").value.trim();
+      const orientacion = document.querySelector("#foto-orientacion").value;
+      const orden = Number(document.querySelector("#foto-orden").value || 0);
+      const archivoInput = document.querySelector("#foto-archivo");
+      const archivo = archivoInput?.files?.[0] || null;
+      const ruta = document.querySelector("#foto-ruta")?.value.trim() || "";
+
+      return { titulo, descripcion, orientacion, orden, archivo, ruta };
+    },
+  });
+
+  if (!res.isConfirmed) return;
+
+  try {
+    const val = res.value;
+    if (esEdicion) {
+      await apiFetch(`../api/fotografias.php?id=${foto.id_fotografia}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          titulo: val.titulo,
+          descripcion: val.descripcion,
+          orientacion: val.orientacion,
+          orden: val.orden,
+          ruta: val.ruta,
+        }),
+      });
+    } else if (val.archivo) {
+      const fd = new FormData();
+      fd.append("imagen", val.archivo);
+      fd.append("titulo", val.titulo);
+      fd.append("descripcion", val.descripcion);
+      fd.append("orientacion", val.orientacion);
+      fd.append("orden", String(val.orden));
+      await apiFetch("../api/fotografias.php", { method: "POST", body: fd });
+    } else {
+      await apiFetch("../api/fotografias.php", {
+        method: "POST",
+        body: JSON.stringify({
+          titulo: val.titulo,
+          descripcion: val.descripcion,
+          orientacion: val.orientacion,
+          orden: val.orden,
+          ruta: val.ruta,
+        }),
+      });
+    }
+
+    await Swal.fire("Guardado", "La fotografía se guardó en MySQL.", "success");
+    await cargarFotografiasAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+async function eliminarFotografia(foto) {
+  const conf = await Swal.fire({
+    title: `¿Eliminar fotografía #${foto.id_fotografia}?`,
+    text: foto.titulo || foto.ruta,
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
+
+  try {
+    await apiFetch(`../api/fotografias.php?id=${foto.id_fotografia}`, { method: "DELETE" });
+    await Swal.fire("Eliminada", "La fotografía fue eliminada.", "success");
+    await cargarFotografiasAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+// =========================================================
+// MÓDULO 4: FOTÓGRAFOS (CRUD)
+// =========================================================
+async function cargarFotografosAdmin() {
+  if (!listaFotografosAdmin) return;
+  try {
+    const lista = await apiFetch("../api/fotografos.php");
+    listaFotografosAdmin.replaceChildren();
+
+    lista.forEach((f) => {
+      const card = document.createElement("article");
+      card.className = "paquete-card card";
+      card.style.maxWidth = "100%";
+
+      const h3 = document.createElement("h3");
+      h3.className = "paquete-card__titulo";
+      h3.textContent = `${f.nombre} [${f.estado}]`;
+
+      const esp = document.createElement("p");
+      esp.className = "paquete-card__resumen";
+      esp.style.fontWeight = "600";
+      esp.textContent = f.especialidad;
+
+      const desc = document.createElement("p");
+      desc.className = "paquete-card__resumen";
+      desc.textContent = f.descripcion;
+
+      const acc = document.createElement("div");
+      acc.style.display = "flex";
+      acc.style.gap = "8px";
+      acc.style.marginTop = "12px";
+
+      const btnEd = document.createElement("button");
+      btnEd.type = "button";
+      btnEd.className = "btn-submit btn-submit--compacto";
+      btnEd.textContent = "Editar";
+      btnEd.addEventListener("click", () => abrirModalFotografo(f));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-reset btn-reset--peligro";
+      btnDel.textContent = "Eliminar";
+      btnDel.addEventListener("click", () => eliminarFotografo(f));
+
+      acc.append(btnEd, btnDel);
+      card.append(h3, esp, desc, acc);
+      listaFotografosAdmin.appendChild(card);
+    });
+  } catch (error) {
+    console.warn("Error al cargar fotógrafos:", error.message);
+  }
+}
+
+async function abrirModalFotografo(fotografo = null) {
+  const esEdicion = Boolean(fotografo);
+  const res = await Swal.fire({
+    title: esEdicion ? `Editar Fotógrafo: ${fotografo.nombre}` : "Nuevo Fotógrafo",
+    html: `
+      <input id="fg-nombre" class="swal2-input" placeholder="Nombre">
+      <input id="fg-especialidad" class="swal2-input" placeholder="Especialidad">
+      <input id="fg-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/gabo.jpg)">
+      <select id="fg-estado" class="swal2-select">
+        <option value="ACTIVO">ACTIVO</option>
+        <option value="INACTIVO">INACTIVO</option>
+      </select>
+      <textarea id="fg-descripcion" class="swal2-textarea" placeholder="Biografía / descripción"></textarea>
+    `,
+    showCancelButton: true,
+    confirmButtonText: esEdicion ? "Guardar" : "Crear",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#fg-nombre").value = fotografo?.nombre || "";
+      document.querySelector("#fg-especialidad").value = fotografo?.especialidad || "";
+      document.querySelector("#fg-imagen").value = fotografo?.imagen || "assets/imgIndex/gabo.jpg";
+      document.querySelector("#fg-estado").value = fotografo?.estado || "ACTIVO";
+      document.querySelector("#fg-descripcion").value = fotografo?.descripcion || "";
+    },
+    preConfirm: () => ({
+      nombre: document.querySelector("#fg-nombre").value.trim(),
+      especialidad: document.querySelector("#fg-especialidad").value.trim(),
+      imagen: document.querySelector("#fg-imagen").value.trim(),
+      estado: document.querySelector("#fg-estado").value,
+      descripcion: document.querySelector("#fg-descripcion").value.trim(),
+    }),
+  });
+
+  if (!res.isConfirmed) return;
+
+  try {
+    if (esEdicion) {
+      await apiFetch(`../api/fotografos.php?id=${fotografo.id_fotografo}`, {
+        method: "PUT",
+        body: JSON.stringify(res.value),
+      });
+    } else {
+      await apiFetch("../api/fotografos.php", {
+        method: "POST",
+        body: JSON.stringify(res.value),
+      });
+    }
+    await Swal.fire("Guardado", "Perfil de fotógrafo actualizado.", "success");
+    await cargarFotografosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+async function eliminarFotografo(fotografo) {
+  const conf = await Swal.fire({
+    title: `¿Eliminar a "${fotografo.nombre}"?`,
+    text: "Si tiene fotografías asociadas, se bloqueará para proteger la integridad (puedes ponerlo INACTIVO).",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
+
+  try {
+    await apiFetch(`../api/fotografos.php?id=${fotografo.id_fotografo}`, { method: "DELETE" });
+    await Swal.fire("Eliminado", "El fotógrafo fue eliminado.", "success");
+    await cargarFotografosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("No se pudo eliminar", error.message, "error");
+  }
+}
+
+// =========================================================
+// MÓDULO 5: MODELOS (CRUD)
+// =========================================================
+async function cargarModelosAdmin() {
+  if (!listaModelosAdmin) return;
+  try {
+    const lista = await apiFetch("../api/modelos.php");
+    listaModelosAdmin.replaceChildren();
+
+    lista.forEach((m) => {
+      const card = document.createElement("article");
+      card.className = "paquete-card card";
+      card.style.maxWidth = "100%";
+
+      const h3 = document.createElement("h3");
+      h3.className = "paquete-card__titulo";
+      h3.textContent = `${m.nombre} [${m.estado}]`;
+
+      const desc = document.createElement("p");
+      desc.className = "paquete-card__resumen";
+      desc.textContent = m.descripcion;
+
+      const acc = document.createElement("div");
+      acc.style.display = "flex";
+      acc.style.gap = "8px";
+      acc.style.marginTop = "12px";
+
+      const btnEd = document.createElement("button");
+      btnEd.type = "button";
+      btnEd.className = "btn-submit btn-submit--compacto";
+      btnEd.textContent = "Editar";
+      btnEd.addEventListener("click", () => abrirModalModelo(m));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-reset btn-reset--peligro";
+      btnDel.textContent = "Eliminar";
+      btnDel.addEventListener("click", () => eliminarModelo(m));
+
+      acc.append(btnEd, btnDel);
+      card.append(h3, desc, acc);
+      listaModelosAdmin.appendChild(card);
+    });
+  } catch (error) {
+    console.warn("Error al cargar modelos:", error.message);
+  }
+}
+
+async function abrirModalModelo(modelo = null) {
+  const esEdicion = Boolean(modelo);
+  const res = await Swal.fire({
+    title: esEdicion ? `Editar Modelo: ${modelo.nombre}` : "Nuevo Modelo",
+    html: `
+      <input id="mod-nombre" class="swal2-input" placeholder="Nombre">
+      <input id="mod-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
+      <select id="mod-estado" class="swal2-select">
+        <option value="ACTIVO">ACTIVO</option>
+        <option value="INACTIVO">INACTIVO</option>
+      </select>
+      <textarea id="mod-descripcion" class="swal2-textarea" placeholder="Descripción y estilo del modelo"></textarea>
+    `,
+    showCancelButton: true,
+    confirmButtonText: esEdicion ? "Guardar" : "Crear",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#mod-nombre").value = modelo?.nombre || "";
+      document.querySelector("#mod-imagen").value = modelo?.imagen || "assets/imgIndex/DSC_0586.jpg";
+      document.querySelector("#mod-estado").value = modelo?.estado || "ACTIVO";
+      document.querySelector("#mod-descripcion").value = modelo?.descripcion || "";
+    },
+    preConfirm: () => ({
+      nombre: document.querySelector("#mod-nombre").value.trim(),
+      imagen: document.querySelector("#mod-imagen").value.trim(),
+      estado: document.querySelector("#mod-estado").value,
+      descripcion: document.querySelector("#mod-descripcion").value.trim(),
+    }),
+  });
+
+  if (!res.isConfirmed) return;
+
+  try {
+    if (esEdicion) {
+      await apiFetch(`../api/modelos.php?id=${modelo.id_modelo}`, {
+        method: "PUT",
+        body: JSON.stringify(res.value),
+      });
+    } else {
+      await apiFetch("../api/modelos.php", {
+        method: "POST",
+        body: JSON.stringify(res.value),
+      });
+    }
+    await Swal.fire("Guardado", "Perfil de modelo actualizado.", "success");
+    await cargarModelosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+async function eliminarModelo(modelo) {
+  const conf = await Swal.fire({
+    title: `¿Eliminar a "${modelo.nombre}"?`,
+    text: "Si tiene fotografías asociadas, se bloqueará para proteger la integridad (puedes ponerlo INACTIVO).",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
+
+  try {
+    await apiFetch(`../api/modelos.php?id=${modelo.id_modelo}`, { method: "DELETE" });
+    await Swal.fire("Eliminado", "El modelo fue eliminado.", "success");
+    await cargarModelosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("No se pudo eliminar", error.message, "error");
+  }
+}
+
+// =========================================================
+// MÓDULO 6: USUARIOS (EXCLUSIVO ADMIN)
+// =========================================================
+async function cargarUsuariosAdmin() {
+  if (!tablaUsuariosBody || rolActual !== "admin") return;
+  try {
+    const usuarios = await apiFetch("../api/usuarios.php");
+    tablaUsuariosBody.replaceChildren();
+
+    usuarios.forEach((u) => {
+      const tr = document.createElement("tr");
+      tr.dataset.id = String(u.id_usuario);
+
+      const tdId = document.createElement("td");
+      tdId.textContent = `#${u.id_usuario}`;
+      const tdUser = document.createElement("td");
+      tdUser.textContent = u.nombre_usuario;
+      const tdMail = document.createElement("td");
+      tdMail.textContent = u.correo;
+      const tdRol = document.createElement("td");
+      tdRol.textContent = u.nombre_rol;
+      const tdEst = document.createElement("td");
+      tdEst.textContent = u.estado;
+      const tdFec = document.createElement("td");
+      tdFec.textContent = u.fecha_registro || "";
+
+      const tdAcc = document.createElement("td");
+      const btnEd = document.createElement("button");
+      btnEd.type = "button";
+      btnEd.className = "btn-submit btn-submit--compacto";
+      btnEd.textContent = "Editar";
+      btnEd.style.margin = "4px";
+      btnEd.addEventListener("click", () => abrirModalUsuario(u));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-reset btn-reset--peligro";
+      btnDel.textContent = "Eliminar";
+      btnDel.style.margin = "4px";
+      btnDel.addEventListener("click", () => eliminarUsuario(u));
+
+      tdAcc.append(btnEd, btnDel);
+      tr.append(tdId, tdUser, tdMail, tdRol, tdEst, tdFec, tdAcc);
+      tablaUsuariosBody.appendChild(tr);
+    });
+  } catch (error) {
+    console.warn("Error al cargar usuarios:", error.message);
+  }
+}
+
+async function abrirModalUsuario(usuario = null) {
+  const esEdicion = Boolean(usuario);
+  const roles = await apiFetch("../api/usuarios.php?roles=1").catch(() => [
+    { id_rol: 1, nombre: "admin" },
+    { id_rol: 2, nombre: "gestor_catalogo" },
+    { id_rol: 3, nombre: "gestor_contenido" },
+  ]);
+
+  const opcionesRol = roles.map((r) => `<option value="${r.id_rol}">${sanitizarTexto(r.nombre)}</option>`).join("");
+
+  const res = await Swal.fire({
+    title: esEdicion ? `Editar Usuario: ${usuario.nombre_usuario}` : "Crear Usuario Interno",
+    html: `
+      ${esEdicion ? "" : '<input id="usr-nombre" class="swal2-input" placeholder="Nombre de usuario (mín. 4)">'}
+      <input id="usr-correo" type="email" class="swal2-input" placeholder="Correo electrónico">
+      <input id="usr-pass" type="password" class="swal2-input" placeholder="${esEdicion ? "Nueva contraseña (opcional)" : "Contraseña (mín. 8 caracteres)"}">
+      <select id="usr-rol" class="swal2-select">${opcionesRol}</select>
+      <select id="usr-estado" class="swal2-select">
+        <option value="ACTIVO">ACTIVO</option>
+        <option value="INACTIVO">INACTIVO</option>
+      </select>
+    `,
+    showCancelButton: true,
+    confirmButtonText: esEdicion ? "Guardar cambios" : "Crear Usuario",
+    cancelButtonText: "Cancelar",
+    didOpen: () => {
+      document.querySelector("#usr-correo").value = usuario?.correo || "";
+      document.querySelector("#usr-rol").value = String(usuario?.id_rol || 2);
+      document.querySelector("#usr-estado").value = usuario?.estado || "ACTIVO";
+    },
+    preConfirm: () => ({
+      nombre_usuario: document.querySelector("#usr-nombre")?.value.trim() || usuario?.nombre_usuario,
+      correo: document.querySelector("#usr-correo").value.trim(),
+      password: document.querySelector("#usr-pass").value,
+      id_rol: Number(document.querySelector("#usr-rol").value),
+      estado: document.querySelector("#usr-estado").value,
+    }),
+  });
+
+  if (!res.isConfirmed) return;
+
+  try {
+    if (esEdicion) {
+      await apiFetch(`../api/usuarios.php?id=${usuario.id_usuario}`, {
+        method: "PUT",
+        body: JSON.stringify(res.value),
+      });
+    } else {
+      await apiFetch("../api/usuarios.php", {
+        method: "POST",
+        body: JSON.stringify(res.value),
+      });
+    }
+    await Swal.fire("Guardado", "Usuario actualizado en MySQL.", "success");
+    await cargarUsuariosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+  }
+}
+
+async function eliminarUsuario(usuario) {
+  const conf = await Swal.fire({
+    title: `¿Eliminar usuario "${usuario.nombre_usuario}"?`,
+    text: "Esta acción no se puede deshacer.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Sí, eliminar",
+    cancelButtonText: "Cancelar",
+    confirmButtonColor: "#e9471b",
+  });
+  if (!conf.isConfirmed) return;
+
+  try {
+    await apiFetch(`../api/usuarios.php?id=${usuario.id_usuario}`, { method: "DELETE" });
+    await Swal.fire("Eliminado", "El usuario fue eliminado.", "success");
+    await cargarUsuariosAdmin();
+    actualizarResumen();
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
   }
 }
 
@@ -659,96 +1271,42 @@ async function cargarPaquetesAdmin() {
 // INICIALIZACIÓN DE EVENTOS DEL DOM
 // =========================================================
 document.addEventListener("DOMContentLoaded", () => {
-  // Pestañas Login / Registro
-  if (tabLogin) tabLogin.addEventListener("click", () => alternarPestaña("login"));
-  if (tabRegister) tabRegister.addEventListener("click", () => alternarPestaña("register"));
-
-  // Formulario de login
   if (formLogin) formLogin.addEventListener("submit", iniciarSesion);
-
-  // Formulario de registro informativo
-  if (formRegister) {
-    formRegister.addEventListener("submit", (e) => {
-      e.preventDefault();
-      Swal.fire({
-        icon: "info",
-        title: "Registro de Administrador",
-        text: "Para fines de evaluación académica, utiliza las credenciales predeterminadas: Usuario: admin | Contraseña: admin123.",
-        confirmButtonColor: "#e9471b",
-      });
-      alternarPestaña("login");
-    });
-  }
-
-  // Botón de cerrar sesión
   if (btnCerrarSesion) btnCerrarSesion.addEventListener("click", cerrarSesion);
 
-  // Botón de actualizar mensajes
-  if (btnActualizarMensajes) {
-    btnActualizarMensajes.addEventListener("click", () => {
-      cargarMensajes();
-      Swal.fire({
-        icon: "success",
-        title: "Bandeja actualizada",
-        text: "Se han actualizado los mensajes desde la API.",
-        timer: 1200,
-        showConfirmButton: false,
-      });
-    });
-  }
-
-  // Botón de agregar paquete informativo
-  const btnAgregarPaquete = document.querySelector("#btn-agregar-paquete");
-  if (btnAgregarPaquete) {
-    btnAgregarPaquete.addEventListener("click", () => {
-      Swal.fire({
-        icon: "info",
-        title: "Gestión de Paquetes",
-        text: "Los paquetes están sincronizados con la fuente oficial en api/data/paquetes.php.",
-        confirmButtonColor: "#e9471b",
-      });
+  if (navTabs) {
+    navTabs.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-seccion]");
+      if (!btn || btn.classList.contains("admin-oculto")) return;
+      mostrarSeccion(btn.dataset.seccion);
     });
   }
 
   if (btnActualizarMensajes) {
     btnActualizarMensajes.addEventListener("click", async () => {
       btnActualizarMensajes.disabled = true;
-
       const textoOriginal = btnActualizarMensajes.textContent;
-
       btnActualizarMensajes.textContent = "Actualizando...";
-
-      const actualizado = await cargarMensajes();
-
+      const ok = await cargarMensajes();
       btnActualizarMensajes.disabled = false;
-
       btnActualizarMensajes.textContent = textoOriginal;
-
-      if (actualizado) {
+      if (ok) {
+        actualizarResumen();
         Swal.fire({
           icon: "success",
           title: "Bandeja actualizada",
-          text: "Los mensajes se consultaron nuevamente desde la API.",
-          timer: 1200,
+          timer: 1000,
           showConfirmButton: false,
-        });
-      } else {
-        Swal.fire({
-          icon: "error",
-          title: "No se pudo actualizar",
-          text: "Revisa tu sesión y la conexión con el servidor.",
         });
       }
     });
   }
 
-  /*
-Detecta cuando el formulario público registra un mensaje
-en otra pestaña del mismo navegador.
-No transmite datos personales; únicamente avisa que
-hay un registro nuevo para volver a consultar la API.
-
-*/
+  document.querySelector("#btn-agregar-paquete")?.addEventListener("click", () => abrirModalPaquete(null));
+  document.querySelector("#btn-agregar-fotografia")?.addEventListener("click", () => abrirModalFotografia(null));
+  document.querySelector("#btn-agregar-fotografo")?.addEventListener("click", () => abrirModalFotografo(null));
+  document.querySelector("#btn-agregar-modelo")?.addEventListener("click", () => abrirModalModelo(null));
+  document.querySelector("#btn-agregar-usuario")?.addEventListener("click", () => abrirModalUsuario(null));
 
   window.addEventListener("storage", (evento) => {
     if (
@@ -760,13 +1318,6 @@ hay un registro nuevo para volver a consultar la API.
     }
   });
 
-  /*
-Consulta automáticamente los mensajes cada 30 segundos
-mientras el panel administrativo está visible.
-Esto permite detectar registros nuevos aunque el formulario
-se haya enviado desde otro navegador o dispositivo.
-*/
-
   window.setInterval(() => {
     if (
       document.visibilityState === "visible" &&
@@ -777,6 +1328,5 @@ se haya enviado desde otro navegador o dispositivo.
     }
   }, 30000);
 
-  // Verificar sesión al cargar la página
   verificarSesionActiva();
 });

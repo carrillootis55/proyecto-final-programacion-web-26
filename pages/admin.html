@@ -79,23 +79,22 @@
             <section class="banner-pagina">
                 <small class="banner-pagina__subtitulo">SISTEMA INTERNO</small>
                 <h1 class="banner-pagina__titulo">Portal de Administración</h1>
-                <p class="banner-pagina__desc">Inicio de sesión y registro para administradores de Hormiga Visual. Gestiona solicitudes de clientes, paquetes y contenidos del sitio.</p>
+                <p class="banner-pagina__desc">Inicio de sesión seguro para el equipo de Hormiga Visual. Gestiona solicitudes de clientes, catálogo y galería según tu rol.</p>
             </section>
 
             <section class="panel-administracion">
 
-                <!--  login y registro-->
+                <!-- Login seguro (sin registro público ni credenciales expuestas) -->
                 <div id="admin-auth" class="admin-auth-caja">
                     <div class="admin-tabs">
                         <button id="tab-login" class="admin-tab admin-tab--activo" type="button">Iniciar Sesión</button>
-                        <button id="tab-register" class="admin-tab" type="button">Registrar Admin</button>
                     </div>
 
                     <!-- Formulario de Login -->
                     <form id="form-login">
                         <div class="campo-grupo">
                             <label for="login-admin-user">Usuario o Correo:</label>
-                            <input class="campo-input" type="text" id="login-admin-user" required placeholder="Usuario administrador"  autocomplete="username">
+                            <input class="campo-input" type="text" id="login-admin-user" required placeholder="Ingresa tu usuario o correo" autocomplete="username">
                         </div>
 
                         <div class="campo-grupo">
@@ -103,53 +102,50 @@
                             <input class="campo-input" type="password" id="login-admin-pass" required placeholder="Ingresa tu contraseña" autocomplete="current-password">
                         </div>
 
-                      
-                        <p class="admin-nota-credenciales">
-                            <em>Credenciales de prueba: Usuario: <strong>admin</strong> | Contraseña: <strong>admin123</strong></em>
-                        </p>
-
                         <button class="btn-submit btn-submit--ancho-completo" type="submit">Entrar al Panel de Control</button>
-                    </form>
-
-                    <!-- Formulario de Registro (oculto por defecto mediante clase externa) -->
-                    <form id="form-register" class="admin-oculto">
-                        <div class="campo-grupo">
-                            <label for="reg-admin-user">Nuevo Nombre de Usuario:</label>
-                            <input class="campo-input" type="text" id="reg-admin-user" required placeholder="Ej. gabriel_admin" autocomplete="username">
-                        </div>
-
-                        <div class="campo-grupo">
-                            <label for="reg-admin-email">Correo Institucional:</label>
-                            <input class="campo-input" type="email" id="reg-admin-email" required placeholder="admin@hormigavisuallpz.com" autocomplete="email">
-                        </div>
-
-                        <div class="campo-grupo">
-                            <label for="reg-admin-pass">Contraseña (mínimo 6 caracteres):</label>
-                            <input class="campo-input" type="password" id="reg-admin-pass" required minlength="6" placeholder="Crea tu contraseña" autocomplete="new-password">
-                        </div>
-
-                        <button class="btn-submit btn-submit--margen-top" type="submit">Crear Cuenta de Administrador</button>
                     </form>
                 </div>
 
-                <!-- DASHBOARD DEL ADMINISTRADOR (VISIBLE AL INICIAR SESIÓN) dashboard administardor,  -->
+                <!-- DASHBOARD DEL ADMINISTRADOR / GESTOR (VISIBLE AL INICIAR SESIÓN) -->
                 <div id="admin-dashboard" class="admin-dashboard admin-oculto">
                     <div class="admin-dashboard__header">
                         <div>
-                            <span class="admin-header-etiqueta">SESIÓN ACTIVA</span>
+                            <span class="admin-header-etiqueta" id="admin-rol-badge">SESIÓN ACTIVA</span>
                             <h2 class="admin-header-titulo">Panel de Control: <span id="admin-nombre-usuario" class="admin-usuario-destacado"></span></h2>
                         </div>
                         <button id="btn-cerrar-sesion" class="btn-reset btn-reset--peligro" type="button">Cerrar Sesión</button>
                     </div>
 
-                    <!--  solicitudes clientes -->
-                    <div class="admin-bloque-seccion">
+                    <!-- Navegación por módulos según rol -->
+                    <nav class="admin-tabs admin-nav-tabs" id="admin-nav-tabs" aria-label="Módulos de administración">
+                        <button type="button" class="admin-tab admin-tab--activo" data-seccion="resumen">Resumen</button>
+                        <button type="button" class="admin-tab" data-seccion="contactos" data-roles="admin,gestor_catalogo,gestor_contenido">Contactos</button>
+                        <button type="button" class="admin-tab" data-seccion="paquetes" data-roles="admin,gestor_catalogo">Paquetes</button>
+                        <button type="button" class="admin-tab" data-seccion="fotografias" data-roles="admin,gestor_contenido">Fotografías</button>
+                        <button type="button" class="admin-tab" data-seccion="fotografos" data-roles="admin,gestor_catalogo">Fotógrafos</button>
+                        <button type="button" class="admin-tab" data-seccion="modelos" data-roles="admin,gestor_contenido">Modelos</button>
+                        <button type="button" class="admin-tab" data-seccion="usuarios" data-roles="admin">Usuarios</button>
+                    </nav>
+
+                    <!-- SECCIÓN: RESUMEN -->
+                    <div class="admin-bloque-seccion" id="sec-resumen">
+                        <div class="admin-bloque-cabecera">
+                            <div>
+                                <h3 class="admin-subtitulo-seccion">Resumen del Sistema</h3>
+                                <p class="admin-desc-seccion" id="resumen-bienvenida">Bienvenido al sistema interno de Hormiga Visual.</p>
+                            </div>
+                        </div>
+                        <div id="resumen-tarjetas" class="admin-paquetes-grid"></div>
+                    </div>
+
+                    <!-- SECCIÓN: CONTACTOS -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-contactos">
                         <div class="admin-bloque-cabecera">
                             <div>
                                 <h3 class="admin-subtitulo-seccion">Mensajes de contacto</h3>
                                 <p class="admin-desc-seccion">Mensajes privados enviados desde el formulario público.</p>
                             </div>
-                            <button id="btn-actualizar-mensajes" class="btn-submit btn-submit--compacto" type="button" > Actualizar mensajes </button>
+                            <button id="btn-actualizar-mensajes" class="btn-submit btn-submit--compacto" type="button">Actualizar mensajes</button>
                         </div>
 
                         <div class="admin-tabla-contenedor">
@@ -165,25 +161,101 @@
                                         <th>Acción</th>
                                     </tr>
                                 </thead>
-                                <tbody id="tabla-solicitudes-body">
-                                    <!-- Filas dinámicas -->
-                                </tbody>
+                                <tbody id="tabla-solicitudes-body"></tbody>
                             </table>
                         </div>
                     </div>
 
-                    <!-- seccion gestionar paquetes y precios-->
-                    <div>
+                    <!-- SECCIÓN: PAQUETES -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-paquetes">
                         <div class="admin-bloque-cabecera">
                             <div>
                                 <h3 class="admin-subtitulo-seccion">Gestión de Paquetes y Contenido</h3>
-                                <p class="admin-desc-seccion">Edita tarifas, detalles o agrega nuevos servicios al catálogo.</p>
+                                <p class="admin-desc-seccion">Crea, edita tarifas y detalles o elimina servicios del catálogo en MySQL.</p>
                             </div>
                             <button id="btn-agregar-paquete" class="btn-submit btn-submit--compacto" type="button">+ Agregar Nuevo Paquete</button>
                         </div>
+                        <div id="lista-paquetes-admin" class="admin-paquetes-grid"></div>
+                    </div>
 
-                        <div id="lista-paquetes-admin" class="admin-paquetes-grid">
-                          
+                    <!-- SECCIÓN: FOTOGRAFÍAS -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-fotografias">
+                        <div class="admin-bloque-cabecera">
+                            <div>
+                                <h3 class="admin-subtitulo-seccion">Gestión de Fotografías</h3>
+                                <p class="admin-desc-seccion">Administra las fotografías de los carruseles vertical y horizontal.</p>
+                            </div>
+                            <button id="btn-agregar-fotografia" class="btn-submit btn-submit--compacto" type="button">+ Subir / Agregar Fotografía</button>
+                        </div>
+                        <div class="admin-tabla-contenedor">
+                            <table class="admin-tabla">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Vista</th>
+                                        <th>Título</th>
+                                        <th>Orientación</th>
+                                        <th>Orden</th>
+                                        <th>Créditos</th>
+                                        <th>Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-fotografias-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN: FOTÓGRAFOS -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-fotografos">
+                        <div class="admin-bloque-cabecera">
+                            <div>
+                                <h3 class="admin-subtitulo-seccion">Gestión de Fotógrafos</h3>
+                                <p class="admin-desc-seccion">Administra los perfiles públicos de fotógrafos del estudio.</p>
+                            </div>
+                            <button id="btn-agregar-fotografo" class="btn-submit btn-submit--compacto" type="button">+ Agregar Fotógrafo</button>
+                        </div>
+                        <div id="lista-fotografos-admin" class="admin-paquetes-grid"></div>
+                    </div>
+
+                    <!-- SECCIÓN: MODELOS -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-modelos">
+                        <div class="admin-bloque-cabecera">
+                            <div>
+                                <h3 class="admin-subtitulo-seccion">Gestión de Modelos</h3>
+                                <p class="admin-desc-seccion">Administra el talento fotográfico visible en el sitio.</p>
+                            </div>
+                            <button id="btn-agregar-modelo" class="btn-submit btn-submit--compacto" type="button">+ Agregar Modelo</button>
+                        </div>
+                        <div id="lista-modelos-admin" class="admin-paquetes-grid"></div>
+                    </div>
+
+                    <!-- SECCIÓN: USUARIOS (Solo Admin) -->
+                    <div class="admin-bloque-seccion admin-oculto" id="sec-usuarios">
+                        <div class="admin-bloque-cabecera">
+                            <div>
+                                <h3 class="admin-subtitulo-seccion">Administración de Usuarios</h3>
+                                <p class="admin-desc-seccion">Gestiona cuentas internas, roles y estado activo.</p>
+                            </div>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                                <a href="formulario.html" class="btn-submit btn-submit--compacto" style="text-decoration:none;">+ Formulario Completo</a>
+                                <button id="btn-agregar-usuario" class="btn-submit btn-submit--compacto" type="button">+ Crear Usuario Rápido</button>
+                            </div>
+                        </div>
+                        <div class="admin-tabla-contenedor">
+                            <table class="admin-tabla">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Usuario</th>
+                                        <th>Correo</th>
+                                        <th>Rol</th>
+                                        <th>Estado</th>
+                                        <th>Registro</th>
+                                        <th>Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-usuarios-body"></tbody>
+                            </table>
                         </div>
                     </div>
 

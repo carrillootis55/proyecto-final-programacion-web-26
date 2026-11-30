@@ -1,61 +1,257 @@
+###Pruebas REST Client completas para Hormiga Visual bajo XAMPP.
+@host = http://localhost/hormiga-visual
+@csrf = REEMPLAZAR_CON_CSRF_TOKEN_DEL_LOGIN
 
-@host = http://localhost:8000
-@id = 4
+### =========================================================
+### 1. AUTENTICACIÓN (api/auth.php)
+### =========================================================
 
-### Iniciar sesion como administrador (200)
+### Verificar sesión actual (espera 200 si hay sesión, 401 si no)
+GET {{host}}/api/auth.php
+
+### Iniciar sesión como Administrador (espera 200 y entrega csrf_token)
 POST {{host}}/api/auth.php
 Content-Type: application/json
 
 {
-    "action": "login",
-    "usuario": "admin",
-    "password": "admin123"
+  "action": "login",
+  "usuario": "admin_hormiga",
+  "password": "Admin2026!"
 }
 
-### Consultar todos los contactos (200)
+### Iniciar sesión como Gestor de Catálogo (espera 200)
+POST {{host}}/api/auth.php
+Content-Type: application/json
+
+{
+  "action": "login",
+  "usuario": "catalogo_hormiga",
+  "password": "Catalogo2026!"
+}
+
+### Iniciar sesión como Gestor de Contenido (espera 200)
+POST {{host}}/api/auth.php
+Content-Type: application/json
+
+{
+  "action": "login",
+  "usuario": "contenido_hormiga",
+  "password": "Contenido2026!"
+}
+
+### Cerrar sesión (espera 200)
+POST {{host}}/api/auth.php
+Content-Type: application/json
+
+{
+  "action": "logout"
+}
+
+### =========================================================
+### 2. CONTACTOS (api/contactos.php)
+### =========================================================
+
+### Listar contactos (requiere sesión - espera 200 o 401)
 GET {{host}}/api/contactos.php
 
-### Consultar un contacto por ID (200)
+### Consultar contacto individual (espera 200 o 404)
 GET {{host}}/api/contactos.php?id=1
 
-### Agregar un contacto (201)
+### Crear contacto público (espera 201)
 POST {{host}}/api/contactos.php
 Content-Type: application/json
 
 {
-    "nombre": "Cliente de prueba",
-    "email": "prueba@correo.com",
-    "asunto": "express",
-    "mensaje": "Me gustaria solicitar informacion sobre una sesion."
+  "nombre": "María Fernanda",
+  "email": "maria@correo.com",
+  "asunto": "caminata",
+  "mensaje": "Hola, me gustaría cotizar el paquete caminata para este fin de semana."
 }
 
-### Editar un contacto (200)
-PUT {{host}}/api/contactos.php?id={{id}}
+### Actualizar contacto (requiere sesión + CSRF - espera 200)
+PUT {{host}}/api/contactos.php?id=1
 Content-Type: application/json
+X-CSRF-Token: {{csrf}}
 
 {
-    "nombre": "Cliente actualizado",
-    "email": "prueba@correo.com",
-    "asunto": "premium",
-    "mensaje": "Ahora me interesa contratar el paquete premium."
+  "nombre": "Ana Martinez",
+  "email": "ana@correo.com",
+  "asunto": "premium",
+  "mensaje": "Actualización: interesada en el paquete premium."
 }
 
-### Consultar el contacto actualizado (200)
-GET {{host}}/api/contactos.php?id={{id}}
+### Eliminar contacto (requiere sesión + CSRF - espera 204)
+DELETE {{host}}/api/contactos.php?id=999
+X-CSRF-Token: {{csrf}}
 
-### Eliminar un contacto (204)
-DELETE {{host}}/api/contactos.php?id={{id}}
+### =========================================================
+### 3. PAQUETES (api/paquetes.php)
+### =========================================================
 
-### Comprobar que el contacto fue eliminado (404)
-GET {{host}}/api/contactos.php?id={{id}}
+### Listar todos los paquetes con detalles (público - espera 200)
+GET {{host}}/api/paquetes.php
 
-### Probar datos invalidos (422)
-POST {{host}}/api/contactos.php
+### Consultar paquete por slug (público - espera 200)
+GET {{host}}/api/paquetes.php?id=express
+
+### Crear paquete con detalles en transacción (admin o gestor_catalogo + CSRF - espera 201)
+POST {{host}}/api/paquetes.php
 Content-Type: application/json
+X-CSRF-Token: {{csrf}}
 
 {
-    "nombre": "",
-    "email": "correo-invalido",
-    "asunto": "express",
-    "mensaje": ""
+  "slug": "sesion-pareja",
+  "nombre": "PAREJA",
+  "badge": "ESPECIAL",
+  "precio": 1500,
+  "moneda": "MXN",
+  "resumen": "Sesión romántica en locaciones urbanas o playa al atardecer.",
+  "imagen": "assets/imgIndex/DSC_0150.jpg",
+  "alt": "Paquete Pareja Hormiga Visual",
+  "detalles": [
+    { "destacado": "25 fotografías", "texto": "editadas", "orden": 1 },
+    { "destacado": "2 horas", "texto": "de sesión", "orden": 2 }
+  ]
+}
+
+### Actualizar paquete (admin o gestor_catalogo + CSRF - espera 200)
+PUT {{host}}/api/paquetes.php?id=1
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "slug": "express",
+  "nombre": "EXPRESS",
+  "badge": "EXPRESS",
+  "precio": 700,
+  "moneda": "MXN",
+  "resumen": "Sesión rápida y esencial, ideal para renovación de redes y retrato personal básico.",
+  "imagen": "assets/imgIndex/DSC_0586.jpg",
+  "alt": "Paquete Express Hormiga Visual"
+}
+
+### Eliminar paquete (admin o gestor_catalogo + CSRF - espera 204 o 404)
+DELETE {{host}}/api/paquetes.php?id=999
+X-CSRF-Token: {{csrf}}
+
+### =========================================================
+### 4. FOTOGRAFÍAS (api/fotografias.php)
+### =========================================================
+
+### Listar todas las fotografías (público - espera 200)
+GET {{host}}/api/fotografias.php
+
+### Listar fotografías verticales para carrusel 1 (público - espera 200)
+GET {{host}}/api/fotografias.php?orientacion=vertical
+
+### Listar fotografías horizontales para carrusel 2 (público - espera 200)
+GET {{host}}/api/fotografias.php?orientacion=horizontal
+
+### Crear fotografía (admin o gestor_contenido + CSRF - espera 201)
+POST {{host}}/api/fotografias.php
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "titulo": "Atardecer en el Malecón",
+  "descripcion": "Luz dorada en composición horizontal",
+  "ruta": "assets/imgIndex/Foto Street-7.jpg",
+  "orientacion": "horizontal",
+  "orden": 2
+}
+
+### Actualizar fotografía (espera 200)
+PUT {{host}}/api/fotografias.php?id=1
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "titulo": "Retrato Urbano - Omar",
+  "descripcion": "Luz natural de atardecer en el malecón paceño",
+  "ruta": "assets/imgIndex/DSC_0097.JPG",
+  "orientacion": "vertical",
+  "orden": 1,
+  "id_fotografo": 1,
+  "id_modelo": 3
+}
+
+### Eliminar fotografía (espera 204)
+DELETE {{host}}/api/fotografias.php?id=999
+X-CSRF-Token: {{csrf}}
+
+### =========================================================
+### 5. FOTÓGRAFOS (api/fotografos.php)
+### =========================================================
+
+### Listar fotógrafos activos (público - espera 200)
+GET {{host}}/api/fotografos.php?publico=1
+
+### Crear fotógrafo (admin o gestor_catalogo + CSRF - espera 201)
+POST {{host}}/api/fotografos.php
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "nombre": "Nuevo Fotógrafo",
+  "especialidad": "Retrato Editorial",
+  "descripcion": "Especialista en luz natural y composición urbana.",
+  "imagen": "assets/imgIndex/gabo.jpg",
+  "estado": "ACTIVO"
+}
+
+### Eliminar fotógrafo con fotos asociadas (espera 409)
+DELETE {{host}}/api/fotografos.php?id=1
+X-CSRF-Token: {{csrf}}
+
+### =========================================================
+### 6. MODELOS (api/modelos.php)
+### =========================================================
+
+### Listar modelos activos (público - espera 200)
+GET {{host}}/api/modelos.php?publico=1
+
+### Crear modelo (admin o gestor_contenido + CSRF - espera 201)
+POST {{host}}/api/modelos.php
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "nombre": "Nuevo Modelo",
+  "descripcion": "Modelo editorial para sesiones urbanas.",
+  "imagen": "assets/imgIndex/DSC_0586.jpg",
+  "estado": "ACTIVO"
+}
+
+### =========================================================
+### 7. USUARIOS (api/usuarios.php - EXCLUSIVO ADMIN)
+### =========================================================
+
+### Listar roles (espera 200 para admin, 403 para otros roles)
+GET {{host}}/api/usuarios.php?roles=1
+
+### Listar usuarios (espera 200 para admin, 403 para otros roles)
+GET {{host}}/api/usuarios.php
+
+### Crear usuario (espera 201)
+POST {{host}}/api/usuarios.php
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "nombre_usuario": "nuevo_gestor",
+  "correo": "nuevo@hormigavisual.local",
+  "password": "Password123!",
+  "id_rol": 2,
+  "estado": "ACTIVO"
+}
+
+### Intentar desactivar al último admin (trigger - espera 409)
+PUT {{host}}/api/usuarios.php?id=1
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "correo": "admin@hormigavisual.local",
+  "id_rol": 1,
+  "estado": "INACTIVO"
 }

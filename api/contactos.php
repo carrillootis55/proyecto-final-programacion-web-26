@@ -1,11 +1,15 @@
-
 <?php
+// api/contactos.php actualizado con control de
+// acceso por roles (cualquier usuario autenticado: admin, gestor_catalogo, gestor_contenido),
+// protección CSRF en PUT/DELETE y cabeceras CORS seguras.
 
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
 
+establecerCabeceras();
+
 // Obtener el metodo HTTP y el ID
-$metodo = $_SERVER['REQUEST_METHOD'];
+$metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $id = (int) ($_GET['id'] ?? 0);
 
 // Validar los datos recibidos en POST y PUT
@@ -25,15 +29,15 @@ function validarContacto($entrada)
     ];
 
     if (
-        strlen($nombre) < 3 ||
-        strlen($nombre) > 100 ||
-        strlen($email) > 150 ||
+        mb_strlen($nombre) < 3 ||
+        mb_strlen($nombre) > 100 ||
+        mb_strlen($email) > 150 ||
         !filter_var($email, FILTER_VALIDATE_EMAIL) ||
         !in_array($asunto, $asuntosPermitidos, true) ||
-        strlen($mensaje) < 10 ||
-        strlen($mensaje) > 10000
+        mb_strlen($mensaje) < 10 ||
+        mb_strlen($mensaje) > 10000
     ) {
-        responder(['error' => 'Datos invalidos'], 422);
+        responder(['error' => 'Datos invalidos. Verifica nombre (min 3), correo valido, asunto y mensaje (min 10).'], 422);
     }
 
     return [
@@ -45,20 +49,25 @@ function validarContacto($entrada)
 }
 
 // Solo se permiten los cuatro metodos del CRUD
-if (!in_array($metodo, ['GET', 'POST', 'PUT', 'DELETE'])) {
+if (!in_array($metodo, ['GET', 'POST', 'PUT', 'DELETE'], true)) {
     header('Allow: GET, POST, PUT, DELETE');
     responder(['error' => 'Metodo no permitido'], 405);
 }
 
-// Consultar, editar y eliminar requieren iniciar sesion
-if ($metodo !== 'POST' && !esAdminAutenticado()) {
-    responder(['error' => 'Acceso no autorizado'], 401);
+// NUEVO - 29 de noviembre de 2026: Consultar, editar y eliminar requieren sesion activa (cualquier rol interno)
+if ($metodo !== 'POST') {
+    requerirAutenticacion();
+}
+
+// NUEVO - 29 de noviembre de 2026: Proteccion CSRF para operaciones autenticadas que modifican datos
+if ($metodo === 'PUT' || $metodo === 'DELETE') {
+    verificarCSRF();
 }
 
 // Validar el ID cuando sea necesario
 if (
     isset($_GET['id']) &&
-    (!ctype_digit($_GET['id']) || $id <= 0)
+    (!ctype_digit((string) $_GET['id']) || $id <= 0)
 ) {
     responder(['error' => 'ID no valido'], 400);
 }
@@ -68,146 +77,104 @@ if (($metodo === 'PUT' || $metodo === 'DELETE') && $id <= 0) {
 }
 
 try {
-
-    // Conexion con la base de datos
     $pdo = conectar();
 
     switch ($metodo) {
 
         // READ: consultar contactos
         case 'GET':
-
-            // Consultar un contacto por su ID
             if ($id > 0) {
-
-                $stmt = $pdo->prepare(
-                    'SELECT * FROM contactos WHERE id = :id'
-                );
-
+                $stmt = $pdo->prepare('SELECT * FROM contactos WHERE id = :id');
                 $stmt->execute(['id' => $id]);
-
                 $contacto = $stmt->fetch();
 
                 if (!$contacto) {
                     responder(['error' => 'Contacto no encontrado'], 404);
                 }
 
+                $contacto['id'] = (int) $contacto['id'];
                 responder($contacto, 200);
             }
 
-            // Consultar todos los contactos
-            $stmt = $pdo->prepare(
-                'SELECT * FROM contactos ORDER BY id ASC'
-            );
-
+            $stmt = $pdo->prepare('SELECT * FROM contactos ORDER BY id DESC');
             $stmt->execute();
-
             $contactos = $stmt->fetchAll();
+
+            foreach ($contactos as &$c) {
+                $c['id'] = (int) $c['id'];
+            }
+            unset($c);
 
             responder($contactos, 200);
             break;
 
-
-        // CREATE: registrar un nuevo contacto
+        // CREATE: registrar un nuevo contacto (publico)
         case 'POST':
-
-            $entrada = json_decode(
-                file_get_contents('php://input'), true
-            );
-
+            $entrada = leerCuerpoJSON();
             $datos = validarContacto($entrada);
 
             $stmt = $pdo->prepare(
-                'INSERT INTO contactos
-                (nombre, email, asunto, mensaje)
-                VALUES
-                (:nombre, :email, :asunto, :mensaje)'
+                'INSERT INTO contactos (nombre, email, asunto, mensaje)
+                 VALUES (:nombre, :email, :asunto, :mensaje)'
             );
-
             $stmt->execute($datos);
 
-            // Obtener el ID generado automaticamente
             $nuevoId = (int) $pdo->lastInsertId();
 
-            // Consultar el contacto recien registrado
-            $stmt = $pdo->prepare(
-                'SELECT * FROM contactos WHERE id = :id'
-            );
-
+            $stmt = $pdo->prepare('SELECT * FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $nuevoId]);
+            $creado = $stmt->fetch();
+            $creado['id'] = (int) $creado['id'];
 
-            responder($stmt->fetch(), 201);
+            responder($creado, 201);
             break;
-
 
         // UPDATE: editar un contacto
         case 'PUT':
-
-            $entrada = json_decode(
-                file_get_contents('php://input'), true
-            );
-
+            $entrada = leerCuerpoJSON();
             $datos = validarContacto($entrada);
 
-            // Comprobar que el contacto existe
-            $stmt = $pdo->prepare(
-                'SELECT id FROM contactos WHERE id = :id'
-            );
-
+            $stmt = $pdo->prepare('SELECT id FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);
-
             if (!$stmt->fetch()) {
                 responder(['error' => 'Contacto no encontrado'], 404);
             }
 
             $datos['id'] = $id;
-
             $stmt = $pdo->prepare(
                 'UPDATE contactos
-                SET nombre = :nombre,
-                    email = :email,
-                    asunto = :asunto,
-                    mensaje = :mensaje
-                WHERE id = :id'
+                    SET nombre = :nombre,
+                        email = :email,
+                        asunto = :asunto,
+                        mensaje = :mensaje
+                  WHERE id = :id'
             );
-
             $stmt->execute($datos);
 
-            // Consultar el contacto actualizado
-            $stmt = $pdo->prepare(
-                'SELECT * FROM contactos WHERE id = :id'
-            );
-
+            $stmt = $pdo->prepare('SELECT * FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);
+            $actualizado = $stmt->fetch();
+            $actualizado['id'] = (int) $actualizado['id'];
 
-            responder($stmt->fetch(), 200);
+            responder($actualizado, 200);
             break;
-
 
         // DELETE: eliminar un contacto
         case 'DELETE':
-
-            $stmt = $pdo->prepare(
-                'DELETE FROM contactos WHERE id = :id'
-            );
-
+            $stmt = $pdo->prepare('SELECT id FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);
-
-            // Comprobar si se elimino un registro
-            if ($stmt->rowCount() === 0) {
+            if (!$stmt->fetch()) {
                 responder(['error' => 'Contacto no encontrado'], 404);
             }
 
-            // Eliminacion exitosa sin contenido
+            $stmt = $pdo->prepare('DELETE FROM contactos WHERE id = :id');
+            $stmt->execute(['id' => $id]);
+
             http_response_code(204);
             exit;
     }
 
 } catch (PDOException $e) {
-
-    error_log($e->getMessage());
-
-    responder([
-        'error' => 'Error interno del servidor'
-    ], 500);
+    error_log('[contactos.php] ' . $e->getMessage());
+    responder(['error' => 'Error interno del servidor'], 500);
 }

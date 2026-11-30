@@ -1,60 +1,135 @@
 <?php
-/*
-Autenticación y control de sesión del panel administrativo.
-Valida las credenciales en el servidor PHP, establece la sesión mediante cookies de sesión,
-proporciona verificación del estado actual y permite cerrar la sesión.
-
-- Autenticación administrativa desde PHP y no solo desde JavaScript.
-- Cierre de sesión
-- Códigos HTTP 200, 400, 401, 405, 422.
-*/
+// api/auth.php reescrito para autenticar contra
+// la tabla `usuarios` de MySQL mediante PDO, utilizando password_verify() con
+// hashes bcrypt. Elimina las credenciales fijas 'admin/admin123'.
+// Implementa inicio de sesión, cierre de sesión, verificación de sesión y
+// consulta del token CSRF para el frontend.
+//
+// Columnas reales de la tabla `usuarios`:
+//   id_usuario, nombre_usuario, correo, password_hash, id_rol, estado (ENUM ACTIVO/INACTIVO)
+//
+// Roles reales (tabla `roles`, campo `nombre`):
+//   1 = admin | 2 = gestor_catalogo | 3 = gestor_contenido
 
 require __DIR__ . '/helpers.php';
+require __DIR__ . '/db.php';
+
+establecerCabeceras();
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-if ($metodo === 'POST') {
-    // Leer datos del cuerpo en formato JSON
-    $cuerpo = file_get_contents('php://input');
-    $entrada = json_decode($cuerpo, true);
+// ============================================================
+// GET: Verificar estado de sesión activa + entregar token CSRF
+// ============================================================
+if ($metodo === 'GET') {
+    iniciarSesionSegura();
 
-    if (!is_array($entrada)) {
-        responder(['error' => 'Solicitud incorrecta. Se esperaba un cuerpo JSON válido.'], 400);
+    if (estaAutenticado()) {
+        responder([
+            'autenticado'  => true,
+            'usuario'      => $_SESSION['hv_nombre_usuario'] ?? '',
+            'rol'          => $_SESSION['hv_rol'] ?? '',
+            'id_usuario'   => $_SESSION['hv_id_usuario'] ?? null,
+            'csrf_token'   => obtenerTokenCSRF()
+        ], 200);
+    } else {
+        responder([
+            'autenticado' => false,
+            'csrf_token'  => obtenerTokenCSRF()
+        ], 401);
     }
+}
 
-    $accion = trim($entrada['action'] ?? 'login');
+// ============================================================
+// POST: Login o Logout
+// ============================================================
+if ($metodo === 'POST') {
+    $entrada = leerCuerpoJSON();
+    $accion  = trim($entrada['action'] ?? 'login');
 
+    // ----------------------------------------------------------
+    // ACCIÓN: login
+    // ----------------------------------------------------------
     if ($accion === 'login') {
-        $usuario = trim($entrada['usuario'] ?? '');
+        $usuario  = trim($entrada['usuario']  ?? '');
         $password = trim($entrada['password'] ?? '');
 
         if ($usuario === '' || $password === '') {
-            responder(['error' => 'Debe ingresar el usuario y la contraseña.'], 422);
+            responder(['error' => 'Debes ingresar el usuario y la contraseña.'], 422);
         }
 
-        // Credenciales oficiales de administración según especificación del proyecto
-        // Usuario: admin | Contraseña: admin123
-        $usuarioValido = 'admin';
-        $passwordValida = 'admin123';
+        try {
+            $pdo = conectar();
 
-        if ($usuario === $usuarioValido && $password === $passwordValida) {
+            // Buscar usuario por nombre_usuario O correo, que esté ACTIVO
+            // NUEVO - 29 de noviembre de 2026: consulta real a MySQL.
+            $stmt = $pdo->prepare(
+                'SELECT u.id_usuario,
+                        u.nombre_usuario,
+                        u.correo,
+                        u.password_hash,
+                        u.estado,
+                        r.nombre AS nombre_rol
+                   FROM usuarios u
+                   JOIN roles r ON r.id_rol = u.id_rol
+                  WHERE (u.nombre_usuario = :usuario OR u.correo = :correo)
+                  LIMIT 1'
+            );
+            $stmt->execute([
+                'usuario' => $usuario,
+                'correo'  => $usuario
+            ]);
+            $registro = $stmt->fetch();
+
+            // Verificar que el usuario existe
+            if (!$registro) {
+                // Tiempo constante para evitar enumeración de usuarios
+                password_verify('dummy', '$2y$12$dummyhashparatiempoConstante00000000000000000000000');
+                responder(['error' => 'Usuario o contraseña incorrectos.'], 401);
+            }
+
+            // Verificar estado
+            if ($registro['estado'] !== 'ACTIVO') {
+                responder(['error' => 'Tu cuenta está inactiva. Contacta al administrador.'], 401);
+            }
+
+            // Verificar contraseña con bcrypt
+            if (!password_verify($password, $registro['password_hash'])) {
+                responder(['error' => 'Usuario o contraseña incorrectos.'], 401);
+            }
+
+            // Regenerar ID de sesión para prevenir session fixation
             iniciarSesionSegura();
             session_regenerate_id(true);
-            $_SESSION['admin_autenticado'] = true;
-            $_SESSION['admin_usuario'] = $usuario;
-            $_SESSION['admin_hora_login'] = date('Y-m-d H:i:s');
+
+            // Almacenar datos de sesión
+            $_SESSION['hv_autenticado']    = true;
+            $_SESSION['hv_id_usuario']     = (int) $registro['id_usuario'];
+            $_SESSION['hv_nombre_usuario'] = $registro['nombre_usuario'];
+            $_SESSION['hv_rol']            = $registro['nombre_rol'];
+            $_SESSION['hv_hora_login']     = date('Y-m-d H:i:s');
 
             responder([
-                'exito' => true,
-                'mensaje' => 'Inicio de sesión exitoso.',
-                'usuario' => $usuario
+                'exito'      => true,
+                'mensaje'    => 'Inicio de sesión exitoso.',
+                'usuario'    => $registro['nombre_usuario'],
+                'rol'        => $registro['nombre_rol'],
+                'csrf_token' => obtenerTokenCSRF()
             ], 200);
-        } else {
-            responder(['error' => 'Usuario o contraseña incorrectos.'], 401);
+
+        } catch (PDOException $e) {
+            error_log('[auth.php login] ' . $e->getMessage());
+            responder(['error' => 'Error interno del servidor. Intenta de nuevo.'], 500);
         }
-    } elseif ($accion === 'logout') {
+    }
+
+    // ----------------------------------------------------------
+    // ACCIÓN: logout
+    // ----------------------------------------------------------
+    elseif ($accion === 'logout') {
         iniciarSesionSegura();
         $_SESSION = [];
+
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
             setcookie(
@@ -70,29 +145,25 @@ if ($metodo === 'POST') {
         session_destroy();
 
         responder([
-            'exito' => true,
+            'exito'   => true,
             'mensaje' => 'Sesión cerrada correctamente.'
         ], 200);
-    } else {
+    }
+
+    // ----------------------------------------------------------
+    // ACCIÓN: csrf (obtener token sin verificar sesión)
+    // ----------------------------------------------------------
+    elseif ($accion === 'csrf') {
+        responder(['csrf_token' => obtenerTokenCSRF()], 200);
+    }
+
+    else {
         responder(['error' => 'Acción no reconocida.'], 400);
     }
-} elseif ($metodo === 'GET') {
-    // Consultar estado de la sesión activa
-    iniciarSesionSegura();
-
-    if (esAdminAutenticado()) {
-        responder([
-            'autenticado' => true,
-            'usuario' => $_SESSION['admin_usuario'] ?? 'admin'
-        ], 200);
-    } else {
-        responder([
-            'autenticado' => false,
-            'error' => 'No hay sesión de administrador activa.'
-        ], 401);
-    }
-} else {
-    header('Allow: GET, POST');
-    responder(['error' => 'Método no permitido. Solo se permite GET y POST.'], 405);
 }
 
+// ============================================================
+// Método no permitido
+// ============================================================
+header('Allow: GET, POST');
+responder(['error' => 'Método no permitido. Solo se permiten GET y POST.'], 405);
