@@ -448,11 +448,11 @@ DELIMITER ;
 
 -- Creacion del usuario para la conexion con la aplicacion web.
 CREATE USER IF NOT EXISTS 'hormiga_app'@'localhost'
-IDENTIFIED BY 'CAMBIAR_POR_CONTRASENA_LOCAL';
+IDENTIFIED BY 'pizza256';
 
 -- Configuracion de la contraseña y permisos del usuario.
 ALTER USER 'hormiga_app'@'localhost'
-IDENTIFIED BY 'CAMBIAR_POR_CONTRASENA_LOCAL';
+IDENTIFIED BY 'pizza256';
 
 REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'hormiga_app'@'localhost';
 

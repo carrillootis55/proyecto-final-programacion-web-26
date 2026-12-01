@@ -847,6 +847,8 @@
 
 .btn-submit {
     background: var(--color-casual);
+    color: var(--color-texto-sobre-acento);
+
 }
 
 .btn-submit:hover {
