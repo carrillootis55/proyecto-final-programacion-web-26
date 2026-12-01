@@ -1,5 +1,5 @@
 ###Pruebas REST Client completas para Hormiga Visual bajo XAMPP.
-@host = http://localhost/hormiga-visual
+@host = http://localhost:8000
 @csrf = REEMPLAZAR_CON_CSRF_TOKEN_DEL_LOGIN
 
 ### =========================================================
@@ -254,4 +254,27 @@ X-CSRF-Token: {{csrf}}
   "correo": "admin@hormigavisual.local",
   "id_rol": 1,
   "estado": "INACTIVO"
+}
+
+### Vista de resumen (sesión activa)
+GET {{host}}/api/resumen.php
+
+### Prueba de ROLLBACK automatico
+POST {{host}}/api/paquetes.php
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{
+  "slug": "prueba-rollback-php",
+  "nombre": "Prueba Rollback",
+  "badge": "PRUEBA",
+  "precio": 500,
+  "moneda": "MXN",
+  "resumen": "Prueba de transaccion desde PHP.",
+  "imagen": "assets/imgIndex/DSC_0586.jpg",
+  "alt": "Imagen de prueba",
+  "detalles": [
+    {"destacado": "10 fotografias", "texto": "editadas", "orden": 1},
+    {"destacado": "30 minutos", "texto": "de sesion", "orden": 0}
+  ]
 }

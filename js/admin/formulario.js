@@ -105,8 +105,8 @@ async function enviarFormulario(evento) {
     Swal.fire("Correo inválido", "Ingresa un correo electrónico válido.", "warning");
     return;
   }
-  if (password.length < 8) {
-    Swal.fire("Contraseña corta", "La contraseña debe tener al menos 8 caracteres.", "warning");
+  if (new TextEncoder().encode(password).length < 8 || new TextEncoder().encode(password).length > 72) {
+    Swal.fire("Contraseña corta", "La contraseña debe tener entre 8 y 72 bytes.", "warning");
     return;
   }
   if (!id_rol) {

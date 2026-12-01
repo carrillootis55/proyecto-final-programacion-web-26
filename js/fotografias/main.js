@@ -1,7 +1,7 @@
 // Controlador de los carruseles independientes
 // para fotografías verticales (#galeria-vertical) y horizontales (#galeria-horizontal).
 // Cada carrusel consulta su propia información desde MySQL vía GET /api/fotografias.php?orientacion=...
-// Conserva proporciones de imagen, maneja estados de carga/vacío/error y soporta teclado.
+// Conserva proporciones de imagen y maneja estados de carga, vacío y error.
 
 const URL_FOTOGRAFIAS = new URL("../../api/fotografias.php", import.meta.url).href;
 
@@ -106,6 +106,7 @@ class CarruselGaleria {
     btnPrev.disabled = this.fotos.length <= 1;
     btnPrev.addEventListener("click", () => this.mover(-1));
 
+    // Contador visual: posición actual y total de fotografías de esta orientación.
     const indicador = crearElemento("span", "carrusel-indicador", `${this.indice + 1} / ${this.fotos.length}`);
 
     const btnNext = crearElemento("button", "carrusel-btn", "Siguiente ›");
@@ -119,6 +120,7 @@ class CarruselGaleria {
     this.contenedor.replaceChildren(figure, controles);
   }
 
+  // El módulo hace que al llegar al extremo se regrese al inicio o al final.
   mover(delta) {
     if (this.fotos.length <= 1) return;
     this.indice = (this.indice + delta + this.fotos.length) % this.fotos.length;

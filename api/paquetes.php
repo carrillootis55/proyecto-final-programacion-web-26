@@ -6,6 +6,7 @@
 
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
+require __DIR__ . '/imagenes.php';
 
 establecerCabeceras();
 
@@ -53,7 +54,7 @@ function formatearPaquete(PDO $pdo, array $fila): array
         'resumen'    => $fila['resumen'],
         'imagen'     => $fila['imagen'],
         'alt'        => $fila['alt'],
-        'enlace'     => $fila['enlace'] ?? '',
+        'enlace'     => 'paquete.html?id=' . rawurlencode($fila['slug']),
         'detalles'   => $detalles
     ];
 }
@@ -80,19 +81,19 @@ function validarPaquete(array $entrada): array
     }
 
     if (
-        !preg_match('/^[a-z0-9\-]{2,40}$/', $slug) ||
+        !preg_match('/^[a-z0-9\-]{2,40}$/', $slug) || $slug === 'otro' || ctype_digit($slug) ||
         mb_strlen($nombre) < 2 || mb_strlen($nombre) > 80 ||
         mb_strlen($badge) < 1 || mb_strlen($badge) > 60 ||
-        !is_numeric($precio) || (float) $precio <= 0 ||
+        !is_numeric($precio) || (float) $precio < 0.01 || (float) $precio > 99999999.99 ||
         mb_strlen($moneda) < 2 || mb_strlen($moneda) > 10 ||
         mb_strlen($resumen) < 5 || mb_strlen($resumen) > 255 ||
-        mb_strlen($imagen) < 3 || mb_strlen($imagen) > 255 ||
+        !rutaImagenValida($imagen) || mb_strlen($imagen) > 255 ||
         mb_strlen($alt) < 2 || mb_strlen($alt) > 180
     ) {
         responder(['error' => 'Datos de paquete inválidos. Revisa slug (minúsculas/guiones), nombre, badge, precio > 0 y resumen.'], 422);
     }
 
-    if (!is_array($detalles)) {
+    if (!is_array($detalles) || count($detalles) > 20) {
         responder(['error' => 'El campo detalles debe ser un arreglo.'], 422);
     }
 

@@ -1,4 +1,4 @@
-// Aqui se piden los paquetes al archivo JSON propio del proyecto con fetch.
+// Aqui se piden los paquetes a la API PHP conectada a MySQL con fetch.
 
 // Se calcula a partir del módulo para resolver de forma segura tanto desde /pages como desde la raíz.
 const URL_PAQUETES = new URL("../../api/paquetes.php", import.meta.url).href;

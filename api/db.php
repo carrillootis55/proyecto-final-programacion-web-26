@@ -1,5 +1,15 @@
 <?php
 
+function configuracionBD(): array
+{
+    $config = is_file(__DIR__ . '/config.php') ? require __DIR__ . '/config.php' : require __DIR__ . '/config.example.php';
+    foreach (['host'=>'DB_HOST','port'=>'DB_PORT','db'=>'DB_NAME','user'=>'DB_USER','pass'=>'DB_PASSWORD','clave_cifrado'=>'HV_ENCRYPTION_KEY'] as $campo=>$variable) {
+        $valor = getenv($variable);
+        if ($valor !== false) $config[$campo] = $valor;
+    }
+    return $config;
+}
+
 // Funcion para conectar PHP con MySQL
 function conectar(): PDO
 {
@@ -11,7 +21,8 @@ function conectar(): PDO
     }
 
     // Obtener los datos de configuracion
-    $config = require __DIR__ . '/config.php';
+    $config = configuracionBD();
+    if (strtolower($config['user']) === 'root') throw new PDOException('La aplicación requiere un usuario limitado.');
     $port = $config['port'] ?? 3306;
 
     // Datos necesarios para la conexion

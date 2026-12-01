@@ -24,16 +24,13 @@ function validarContacto($entrada)
     $asunto = trim($entrada['asunto'] ?? '');
     $mensaje = trim($entrada['mensaje'] ?? '');
 
-    $asuntosPermitidos = [
-        'express', 'caminata', 'premium', 'otro'
-    ];
 
     if (
         mb_strlen($nombre) < 3 ||
         mb_strlen($nombre) > 100 ||
-        mb_strlen($email) > 150 ||
+        mb_strlen($email) > 120 ||
         !filter_var($email, FILTER_VALIDATE_EMAIL) ||
-        !in_array($asunto, $asuntosPermitidos, true) ||
+        !preg_match('/^[a-z0-9-]{2,40}$/', $asunto) ||
         mb_strlen($mensaje) < 10 ||
         mb_strlen($mensaje) > 10000
     ) {
@@ -96,7 +93,7 @@ try {
                 responder($contacto, 200);
             }
 
-            $stmt = $pdo->prepare('SELECT * FROM contactos ORDER BY id DESC');
+            $stmt = $pdo->prepare('SELECT * FROM contactos ORDER BY id ASC');
             $stmt->execute();
             $contactos = $stmt->fetchAll();
 
@@ -112,6 +109,11 @@ try {
         case 'POST':
             $entrada = leerCuerpoJSON();
             $datos = validarContacto($entrada);
+            if ($datos['asunto'] !== 'otro') {
+                $existe = $pdo->prepare('SELECT id_paquete FROM paquetes WHERE slug=:slug');
+                $existe->execute(['slug'=>$datos['asunto']]);
+                if (!$existe->fetch()) responder(['error'=>'Selecciona un paquete disponible.'], 422);
+            }
 
             $stmt = $pdo->prepare(
                 'INSERT INTO contactos (nombre, email, asunto, mensaje)
@@ -134,22 +136,21 @@ try {
             $entrada = leerCuerpoJSON();
             $datos = validarContacto($entrada);
 
-            $stmt = $pdo->prepare('SELECT id FROM contactos WHERE id = :id');
+            $stmt = $pdo->prepare('SELECT asunto, estado FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);
-            if (!$stmt->fetch()) {
-                responder(['error' => 'Contacto no encontrado'], 404);
+            $actual = $stmt->fetch();
+            if (!$actual) responder(['error' => 'Contacto no encontrado'], 404);
+            if ($datos['asunto'] !== 'otro' && $datos['asunto'] !== $actual['asunto']) {
+                $existe = $pdo->prepare('SELECT id_paquete FROM paquetes WHERE slug=:slug');
+                $existe->execute(['slug'=>$datos['asunto']]);
+                if (!$existe->fetch()) responder(['error'=>'Selecciona un paquete disponible.'], 422);
             }
-
-            $datos['id'] = $id;
-            $stmt = $pdo->prepare(
-                'UPDATE contactos
-                    SET nombre = :nombre,
-                        email = :email,
-                        asunto = :asunto,
-                        mensaje = :mensaje
-                  WHERE id = :id'
-            );
-            $stmt->execute($datos);
+            $estado = $entrada['estado'] ?? $actual['estado'];
+            if (!in_array($estado, ['NUEVO','LEIDO','RESPONDIDO'], true)) responder(['error'=>'Estado inválido.'], 422);
+            // El procedimiento actualiza la solicitud y valida su estado en MySQL.
+            $stmt = $pdo->prepare('CALL sp_actualizar_contacto(:id,:nombre,:email,:asunto,:mensaje,:estado)');
+            $stmt->execute(['id'=>$id,'estado'=>$estado] + $datos);
+            $stmt->closeCursor();
 
             $stmt = $pdo->prepare('SELECT * FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);

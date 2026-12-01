@@ -52,7 +52,8 @@ if ($metodo === 'POST') {
     // ----------------------------------------------------------
     if ($accion === 'login') {
         $usuario  = trim($entrada['usuario']  ?? '');
-        $password = trim($entrada['password'] ?? '');
+        $password = $entrada['password'] ?? '';
+        if (!is_string($password) || strlen($password) > 72 || str_contains($password, "\0")) responder(['error'=>'Contraseña inválida.'], 422);
 
         if ($usuario === '' || $password === '') {
             responder(['error' => 'Debes ingresar el usuario y la contraseña.'], 422);
@@ -62,7 +63,6 @@ if ($metodo === 'POST') {
             $pdo = conectar();
 
             // Buscar usuario por nombre_usuario O correo, que esté ACTIVO
-            // NUEVO - 29 de noviembre de 2026: consulta real a MySQL.
             $stmt = $pdo->prepare(
                 'SELECT u.id_usuario,
                         u.nombre_usuario,
@@ -101,6 +101,7 @@ if ($metodo === 'POST') {
             // Regenerar ID de sesión para prevenir session fixation
             iniciarSesionSegura();
             session_regenerate_id(true);
+            unset($_SESSION['csrf_token']);
 
             // Almacenar datos de sesión
             $_SESSION['hv_autenticado']    = true;

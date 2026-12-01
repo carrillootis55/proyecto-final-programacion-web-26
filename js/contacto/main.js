@@ -10,6 +10,14 @@ const formulario = document.querySelector("#form-contacto");
 if (formulario) {
   //URL hacia el endpoint POST de contactos en la API PHP.
   const URL_CONTACTOS = "../api/contactos.php";
+  // Cargar las opciones reales del catálogo en lugar de fijar tres paquetes en HTML.
+  const select = formulario.querySelector('[name="asunto"]');
+  if (select) {
+    select.replaceChildren(new Option("Selecciona un paquete", ""), new Option("Otro", "otro"));
+    fetch("../api/paquetes.php").then(r => { if (!r.ok) throw new Error("No se cargó el catálogo"); return r.json(); })
+      .then(paquetes => paquetes.forEach(p => select.add(new Option(p.nombre, p.slug))))
+      .catch(error => console.warn(error.message));
+  }
 
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();

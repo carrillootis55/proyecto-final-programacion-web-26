@@ -99,7 +99,7 @@ try {
                 !preg_match('/^[a-zA-Z0-9_.\-]{4,50}$/', $nombreUsuario) ||
                 mb_strlen($correo) > 120 ||
                 !filter_var($correo, FILTER_VALIDATE_EMAIL) ||
-                mb_strlen($password) < 8 ||
+                (!is_string($password) || strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) ||
                 $idRol <= 0 ||
                 !in_array($estado, ['ACTIVO', 'INACTIVO'], true)
             ) {
@@ -166,12 +166,14 @@ try {
                 responder(['error' => 'Usuario no encontrado.'], 404);
             }
 
+            $nombreUsuario = trim($entrada['nombre_usuario'] ?? $actual['nombre_usuario']);
             $correo = strtolower(trim($entrada['correo'] ?? $actual['correo']));
             $idRol  = isset($entrada['id_rol']) ? (int) $entrada['id_rol'] : (int) $actual['id_rol'];
             $estado = strtoupper(trim($entrada['estado'] ?? $actual['estado']));
             $password = $entrada['password'] ?? '';
 
             if (
+                !preg_match('/^[a-zA-Z0-9_.\-]{4,50}$/', $nombreUsuario) ||
                 mb_strlen($correo) > 120 ||
                 !filter_var($correo, FILTER_VALIDATE_EMAIL) ||
                 $idRol <= 0 ||
@@ -180,7 +182,7 @@ try {
                 responder(['error' => 'Datos inválidos para actualizar el usuario.'], 422);
             }
 
-            if ($password !== '' && mb_strlen($password) < 8) {
+            if (!is_string($password) || ($password !== '' && (strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")))) {
                 responder(['error' => 'Si cambias la contraseña, debe tener al menos 8 caracteres.'], 422);
             }
 
@@ -190,8 +192,8 @@ try {
                 responder(['error' => 'El rol seleccionado no existe.'], 422);
             }
 
-            $stmtDup = $pdo->prepare('SELECT id_usuario FROM usuarios WHERE correo = :c AND id_usuario <> :id LIMIT 1');
-            $stmtDup->execute(['c' => $correo, 'id' => $id]);
+            $stmtDup = $pdo->prepare('SELECT id_usuario FROM usuarios WHERE (correo = :c OR nombre_usuario = :u) AND id_usuario <> :id LIMIT 1');
+            $stmtDup->execute(['c' => $correo, 'u' => $nombreUsuario, 'id' => $id]);
             if ($stmtDup->fetch()) {
                 responder(['error' => 'Ese correo ya está en uso por otro usuario.'], 409);
             }
@@ -201,10 +203,11 @@ try {
                     $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
                     $stmt = $pdo->prepare(
                         'UPDATE usuarios
-                            SET correo = :correo, id_rol = :id_rol, estado = :estado, password_hash = :hash
+                            SET nombre_usuario = :nombre_usuario, correo = :correo, id_rol = :id_rol, estado = :estado, password_hash = :hash
                           WHERE id_usuario = :id'
                     );
                     $stmt->execute([
+                        'nombre_usuario' => $nombreUsuario,
                         'correo' => $correo,
                         'id_rol' => $idRol,
                         'estado' => $estado,
@@ -214,10 +217,11 @@ try {
                 } else {
                     $stmt = $pdo->prepare(
                         'UPDATE usuarios
-                            SET correo = :correo, id_rol = :id_rol, estado = :estado
+                            SET nombre_usuario = :nombre_usuario, correo = :correo, id_rol = :id_rol, estado = :estado
                           WHERE id_usuario = :id'
                     );
                     $stmt->execute([
+                        'nombre_usuario' => $nombreUsuario,
                         'correo' => $correo,
                         'id_rol' => $idRol,
                         'estado' => $estado,

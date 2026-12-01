@@ -7,6 +7,7 @@
 
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
+require __DIR__ . '/imagenes.php';
 
 establecerCabeceras();
 
@@ -20,57 +21,6 @@ if (!in_array($metodo, ['GET', 'POST', 'PUT', 'DELETE'], true)) {
 if ($metodo !== 'GET') {
     requerirRol(['admin', 'gestor_contenido']);
     verificarCSRF();
-}
-
-/**
- * Procesa y guarda una imagen subida en $_FILES['imagen'] de forma segura.
- * Valida MIME real (finfo), extensión y tamaño máximo (5 MB).
- */
-function procesarImagenSubida(): string
-{
-    $archivo = $_FILES['imagen'] ?? null;
-    if (!$archivo || $archivo['error'] === UPLOAD_ERR_NO_FILE) {
-        responder(['error' => 'Debes seleccionar una imagen para subir.'], 422);
-    }
-
-    if ($archivo['error'] !== UPLOAD_ERR_OK) {
-        responder(['error' => 'Error al subir el archivo de imagen.'], 400);
-    }
-
-    // Límite de 5 MB
-    $maxBytes = 5 * 1024 * 1024;
-    if ($archivo['size'] > $maxBytes || $archivo['size'] <= 0) {
-        responder(['error' => 'La imagen debe pesar máximo 5 MB.'], 422);
-    }
-
-    // Validar tipo MIME real con Fileinfo
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime = $finfo->file($archivo['tmp_name']);
-    $mimesPermitidos = [
-        'image/jpeg' => 'jpg',
-        'image/png'  => 'png',
-        'image/webp' => 'webp'
-    ];
-
-    if (!isset($mimesPermitidos[$mime])) {
-        responder(['error' => 'Formato de imagen no permitido. Usa JPG, PNG o WebP.'], 422);
-    }
-
-    $ext = $mimesPermitidos[$mime];
-    $directorioDestino = dirname(__DIR__) . '/assets/uploads';
-    if (!is_dir($directorioDestino)) {
-        @mkdir($directorioDestino, 0755, true);
-    }
-
-    // Nombre aleatorio seguro (nunca usar el nombre del cliente)
-    $nombreSeguro = 'foto_' . bin2hex(random_bytes(8)) . '.' . $ext;
-    $rutaFisica = $directorioDestino . '/' . $nombreSeguro;
-
-    if (!move_uploaded_file($archivo['tmp_name'], $rutaFisica)) {
-        responder(['error' => 'No se pudo guardar la imagen en el servidor.'], 500);
-    }
-
-    return 'assets/uploads/' . $nombreSeguro;
 }
 
 /**
@@ -108,7 +58,7 @@ function validarDatosFotografia(array $entrada, bool $requiereRuta = true): arra
     }
 
     // Prevenir rutas peligrosas (javascript:, http:// externo malicioso, etc.)
-    if ($ruta !== '' && preg_match('/^(javascript:|data:)/i', $ruta)) {
+    if ($ruta !== '' && !rutaImagenValida($ruta)) {
         responder(['error' => 'Ruta de imagen no permitida.'], 422);
     }
 
@@ -255,7 +205,7 @@ try {
             if (empty($entrada['ruta'])) {
                 $entrada['ruta'] = $actual['ruta'];
             }
-            $datos = validarDatosFotografia($entrada, true);
+            $datos = validarDatosFotografia(array_replace($actual, $entrada), true);
             $datos['id'] = $id;
 
             try {
@@ -310,13 +260,7 @@ try {
             $stmt = $pdo->prepare('DELETE FROM fotografias WHERE id_fotografia = :id');
             $stmt->execute(['id' => $id]);
 
-            // Si el archivo fue subido a assets/uploads/, eliminarlo también del disco
-            if (strpos($foto['ruta'], 'assets/uploads/') === 0) {
-                $rutaArchivo = dirname(__DIR__) . '/' . $foto['ruta'];
-                if (is_file($rutaArchivo)) {
-                    @unlink($rutaArchivo);
-                }
-            }
+            // No se borra el archivo: otra tarjeta o fotografía podría utilizarlo.
 
             http_response_code(204);
             exit;

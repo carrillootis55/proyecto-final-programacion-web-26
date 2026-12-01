@@ -1,12 +1,14 @@
 <?php
 // API REST CRUD para el módulo de modelos.
-// Consulta la tabla `modelos` mediante PDO sin exponer el campo VARBINARY `telefono`.
+// Consulta la tabla `modelos` mediante PDO sin exponer teléfonos en el catálogo público. Los gestores autorizados reciben el valor descifrado.
 // GET es público (solo devuelve estado = 'ACTIVO' para usuarios no autenticados;
 // admin y gestor_contenido ven todos).
 // POST, PUT y DELETE requieren rol 'admin' o 'gestor_contenido' + token CSRF.
 
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
+require __DIR__ . '/imagenes.php';
+require __DIR__ . '/cifrado.php';
 
 establecerCabeceras();
 
@@ -28,12 +30,12 @@ function validarModelo(array $entrada): array
     $descripcion = trim($entrada['descripcion'] ?? '');
     $imagen      = trim($entrada['imagen'] ?? 'assets/imgIndex/DSC_0586.jpg');
     $estado      = strtoupper(trim($entrada['estado'] ?? 'ACTIVO'));
-    $telefono    = trim($entrada['telefono'] ?? '');
+    $telefono = trim($entrada['telefono'] ?? '');
 
     if (
         mb_strlen($nombre) < 2 || mb_strlen($nombre) > 100 ||
         mb_strlen($descripcion) < 10 ||
-        mb_strlen($imagen) < 3 || mb_strlen($imagen) > 255 ||
+        !rutaImagenValida($imagen) || mb_strlen($imagen) > 255 ||
         !in_array($estado, ['ACTIVO', 'INACTIVO'], true)
     ) {
         responder(['error' => 'Datos de modelo inválidos. Verifica nombre, descripción (mín. 10), imagen y estado.'], 422);
@@ -56,9 +58,11 @@ try {
         case 'GET':
             $esGestor = estaAutenticado() && in_array(obtenerRolSesion(), ['admin', 'gestor_contenido'], true);
 
+            $esGestor = $esGestor && ($_GET['publico'] ?? '') !== '1';
+            $colTelefono = $esGestor ? ', telefono' : '';
             if (isset($_GET['id'])) {
                 $id = obtenerIdGet('id');
-                $sql = 'SELECT id_modelo, nombre, descripcion, imagen, estado
+                $sql = 'SELECT id_modelo, nombre, descripcion, imagen, estado' . $colTelefono . '
                           FROM modelos
                          WHERE id_modelo = :id';
                 if (!$esGestor) {
@@ -75,10 +79,11 @@ try {
                 }
 
                 $modelo['id_modelo'] = (int) $modelo['id_modelo'];
+                prepararTelefonoPrivado($modelo);
                 responder($modelo, 200);
             }
 
-            $sql = 'SELECT id_modelo, nombre, descripcion, imagen, estado FROM modelos';
+            $sql = 'SELECT id_modelo, nombre, descripcion, imagen, estado' . $colTelefono . ' FROM modelos';
             if (!$esGestor || (isset($_GET['publico']) && $_GET['publico'] === '1')) {
                 $sql .= " WHERE estado = 'ACTIVO'";
             }
@@ -90,6 +95,7 @@ try {
 
             foreach ($lista as &$item) {
                 $item['id_modelo'] = (int) $item['id_modelo'];
+                prepararTelefonoPrivado($item);
             }
             unset($item);
 
@@ -104,6 +110,7 @@ try {
                 'INSERT INTO modelos (nombre, descripcion, imagen, telefono, estado)
                  VALUES (:nombre, :descripcion, :imagen, :telefono, :estado)'
             );
+            $datos['telefono'] = cifrarTelefono($datos['telefono']);
             $stmt->execute($datos);
 
             $nuevoId = (int) $pdo->lastInsertId();
@@ -123,9 +130,10 @@ try {
             $entrada = leerCuerpoJSON();
             $datos = validarModelo($entrada);
 
-            $stmtExiste = $pdo->prepare('SELECT id_modelo FROM modelos WHERE id_modelo = :id LIMIT 1');
+            $stmtExiste = $pdo->prepare('SELECT id_modelo, telefono FROM modelos WHERE id_modelo = :id LIMIT 1');
             $stmtExiste->execute(['id' => $id]);
-            if (!$stmtExiste->fetch()) {
+            $actual = $stmtExiste->fetch();
+            if (!$actual) {
                 responder(['error' => 'Modelo no encontrado.'], 404);
             }
 
@@ -134,7 +142,8 @@ try {
                     SET nombre = :nombre,
                         descripcion = :descripcion,
                         imagen = :imagen,
-                        estado = :estado
+                        estado = :estado,
+                        telefono = :telefono
                   WHERE id_modelo = :id'
             );
             $stmt->execute([
@@ -142,6 +151,7 @@ try {
                 'descripcion' => $datos['descripcion'],
                 'imagen'      => $datos['imagen'],
                 'estado'      => $datos['estado'],
+                'telefono' => array_key_exists('telefono', $entrada) ? cifrarTelefono($datos['telefono']) : $actual['telefono'],
                 'id'          => $id
             ]);
 
@@ -159,7 +169,7 @@ try {
         case 'DELETE':
             $id = obtenerIdGet('id');
 
-            $stmtExiste = $pdo->prepare('SELECT id_modelo FROM modelos WHERE id_modelo = :id LIMIT 1');
+            $stmtExiste = $pdo->prepare('SELECT id_modelo, telefono FROM modelos WHERE id_modelo = :id LIMIT 1');
             $stmtExiste->execute(['id' => $id]);
             if (!$stmtExiste->fetch()) {
                 responder(['error' => 'Modelo no encontrado.'], 404);

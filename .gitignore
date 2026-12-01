@@ -1,2 +1,6 @@
 node_modules/
 api/config.php
+.env
+.env.local
+assets/uploads/*
+!assets/uploads/.htaccess

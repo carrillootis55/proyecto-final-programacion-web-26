@@ -2964,3 +2964,22 @@ button:focus-visible,
 .mensaje-sin-resultados .mensaje-sin-resultados__boton {
     margin-top: 14px;
 }
+
+/* Etiquetas de los campos del panel administrativo. */
+.swal2-html-container > label {
+    display: block;
+    text-align: left;
+    margin: 0.7rem 0 0.2rem;
+    font-size: 0.9rem;
+}
+
+/* Tamaño y separación de los campos de los formularios. */
+.swal2-html-container > .swal2-input,
+.swal2-html-container > .swal2-select,
+.swal2-html-container > .swal2-textarea,
+.swal2-html-container > .swal2-file {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0.2rem 0 0.55rem;
+}

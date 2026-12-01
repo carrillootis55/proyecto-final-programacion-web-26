@@ -17,8 +17,7 @@ export function esMensajeValido(mensaje) {
 
 // Valida que el asunto pertenezca a la lista de opciones permitidas en el formulario.
 export function esAsuntoValido(asunto) {
-  const asuntosValidos = ["express", "caminata", "premium", "otro"];
-  return Boolean(asunto && asuntosValidos.includes(asunto.trim()));
+  return /^[a-z0-9-]{2,40}$/.test(asunto.trim());
 }
 
 // Revisa los datos del formulario de contacto (nombre, email, asunto y mensaje)

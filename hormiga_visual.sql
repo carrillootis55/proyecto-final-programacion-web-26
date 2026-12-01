@@ -1,3 +1,6 @@
+-- HORMIGA VISUAL | (Programación Web y Base de Datos II)
+-- Contiene tablas, datos iniciales, vista, procedimiento, triggers y permisos.
+
 CREATE DATABASE IF NOT EXISTS hormiga_visual
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
@@ -72,9 +75,9 @@ DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO usuarios
 (id_usuario, nombre_usuario, correo, password_hash, id_rol, estado, fecha_registro)
 VALUES
-(1, 'admin_hormiga', 'admin@hormigavisual.local', '$2y$12$rZPS0D4rgPIu0AWVZE7Y/O36TEP.FtvQhWH5pEQDhh/uhN4CPrSMy', 1, 'ACTIVO', '2026-11-29 17:42:13'),
-(2, 'catalogo_hormiga', 'catalogo@hormigavisual.local', '$2y$12$l29dWPXoFdCtfssysnDyAuuvWioJYmbCLNzfFR5.Htetpx8Z6iq1O', 2, 'ACTIVO', '2026-11-29 17:42:13'),
-(3, 'contenido_hormiga', 'contenido@hormigavisual.local', '$2y$12$D7psOkoy0tRW7LSCyaYecOEVQhXlPPF.lMTcVh3rRsheD3aHgXx4W', 3, 'ACTIVO', '2026-11-29 17:42:13');
+(1, 'admin_hormiga', 'admin@hormigavisual.local', '$2y$12$7oiCmEAmadCbBZm73yZNrOUeA51I4moZdsNHlEwHfec9CBAsk0RB6', 1, 'ACTIVO', '2026-11-29 17:42:13'),
+(2, 'catalogo_hormiga', 'catalogo@hormigavisual.local', '$2y$12$k1ncRBaWPePNeYfgeM4Pm.PzTO.EbY7bnsifdPsbCyH4OZ92khuAm', 2, 'ACTIVO', '2026-11-29 17:42:13'),
+(3, 'contenido_hormiga', 'contenido@hormigavisual.local', '$2y$12$RLkd98AIm7ALZwy5dFAea.wiiiadGEc0Kb0RoVQs.7ofsZS5D1Qb2', 3, 'ACTIVO', '2026-11-29 17:42:13');
 
 -- =====================================================
 -- TABLA 3: FOTOGRAFOS
@@ -110,15 +113,15 @@ INSERT INTO fotografos
 VALUES
 (1, 'Gabriel', 'Retrato Urbano • Blanco y Negro de Alto Contraste • Composición Geométrica',
 'Estudiante de Ciencias de la Comunicación enfocado en la narrativa visual cruda y cinematográfica. Su fascinación por la arquitectura paceña y las sombras duras del desierto le permite capturar retratos sinceros con una fuerza expresiva inolvidable.',
-'assets/imgIndex/gabo.jpg', X'200EE488974B2020202B20533F122054', 'ACTIVO'),
+'assets/imgIndex/gabo.jpg', X'', 'ACTIVO'),
 
 (2, 'Dante', 'Street Photography • Encuadres Experimentales • Movimiento y Grano',
 'Dante busca romper los esquemas tradicionales del retrato estático. Inspirado en la fotografía analógica y la estética de las calles, aprovecha los momentos imprevistos, los reflejos urbanos y la espontaneidad pura para lograr tomas vivas y orgánicas.',
-'assets/imgIndex/dante.jpeg', X'2020206B5E140C6A4A203F20155FDAB1', 'ACTIVO'),
+'assets/imgIndex/dante.jpeg', X'', 'ACTIVO'),
 
 (3, 'Jesús', 'Colorimetría Cálida • Dirección de Poses • Moda y Portafolios',
 'Jesús combina una técnica meticulosa en gradación de color con una habilidad especial para generar confianza frente al lente. Especializado en hacer que quienes nunca han modelado se sientan plenamente seguros, logrando retratos cálidos y elegantes.',
-'assets/imgIndex/jesus.jpeg', X'05201178324237262F2020CFB75E20', 'ACTIVO');
+'assets/imgIndex/jesus.jpeg', X'', 'ACTIVO');
 
 -- =====================================================
 -- TABLA 4: MODELOS
@@ -150,19 +153,19 @@ INSERT INTO modelos
 VALUES
 (1, 'Camila',
 'Retrato Editorial • Expresión Natural • Moda Urbana. Camila destaca por su naturalidad ante la cámara y una gran versatilidad para proyectos editoriales y de marca.',
-'assets/imgIndex/DSC_0586.jpg', X'20202073202020201E58207520333606', 'ACTIVO'),
+'assets/imgIndex/DSC_0586.jpg', X'', 'ACTIVO'),
 
 (2, 'Brandon',
 'Streetwear • Retrato de Contraste • Poses Dinámicas. Aporta presencia potente, energía moderna y estética urbana con iluminación lateral y nocturna.',
-'assets/imgIndex/DSC_0236.JPG', X'5C6E203178205C72126621187174632020', 'ACTIVO'),
+'assets/imgIndex/DSC_0236.JPG', X'', 'ACTIVO'),
 
 (3, 'Omar',
 'Blanco y Negro • Retrato Psicológico • Luz Suave. Perfil predilecto para tomas en blanco y negro, retratos de primer plano y sombras marcadas.',
-'assets/imgIndex/DSC_0097.JPG', X'20D7944A20201F050F49D3A2615A2A', 'ACTIVO'),
+'assets/imgIndex/DSC_0097.JPG', X'', 'ACTIVO'),
 
 (4, 'Otilio',
 'Casual Urbano • Mirada Directa • Sesiones de Recorrido. Destaca por su naturalidad y dinamismo en sesiones de caminata urbana y luz natural.',
-'assets/imgIndex/DSC_0267.jpg', X'202020202072201720206A5B204E20', 'ACTIVO');
+'assets/imgIndex/DSC_0267.jpg', X'', 'ACTIVO');
 
 -- =====================================================
 -- TABLA 5: PAQUETES
@@ -330,7 +333,7 @@ CREATE TABLE contactos (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     nombre VARCHAR(100) NOT NULL,
     email VARCHAR(120) NOT NULL,
-    asunto ENUM('express', 'caminata', 'premium', 'otro') NOT NULL,
+    asunto VARCHAR(40) NOT NULL,
     mensaje TEXT NOT NULL,
     estado ENUM('NUEVO', 'LEIDO', 'RESPONDIDO') NOT NULL DEFAULT 'NUEVO',
     fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -367,3 +370,114 @@ VALUES
 
 SET FOREIGN_KEY_CHECKS = 1;
 
+USE hormiga_visual;
+-- El asunto guarda el slug histórico, incluso si un paquete se elimina.
+ALTER TABLE contactos MODIFY asunto VARCHAR(40) NOT NULL;
+
+CREATE OR REPLACE VIEW vista_resumen_admin AS
+SELECT (SELECT COUNT(*) FROM contactos) AS contactos,
+       (SELECT COUNT(*) FROM paquetes) AS paquetes,
+       (SELECT COUNT(*) FROM fotografias) AS fotografias,
+       (SELECT COUNT(*) FROM fotografos) AS fotografos,
+       (SELECT COUNT(*) FROM modelos) AS modelos,
+       (SELECT COUNT(*) FROM usuarios) AS usuarios;
+
+DROP PROCEDURE IF EXISTS sp_actualizar_contacto;
+DROP TRIGGER IF EXISTS tr_usuarios_after_insert;
+DROP TRIGGER IF EXISTS tr_usuarios_before_update;
+DROP TRIGGER IF EXISTS tr_usuarios_before_delete;
+-- Una sola fila sirve como contador y punto de bloqueo para cambios concurrentes.
+CREATE TABLE IF NOT EXISTS control_administradores (
+    id TINYINT UNSIGNED PRIMARY KEY,
+    total_activos INT UNSIGNED NOT NULL,
+    CHECK (id=1)
+) ENGINE=InnoDB;
+INSERT INTO control_administradores (id,total_activos)
+SELECT 1,COUNT(*) FROM usuarios WHERE id_rol=1 AND estado='ACTIVO'
+ON DUPLICATE KEY UPDATE total_activos=VALUES(total_activos);
+
+DELIMITER $$
+CREATE PROCEDURE sp_actualizar_contacto(
+    IN p_id INT UNSIGNED, IN p_nombre VARCHAR(100), IN p_email VARCHAR(120),
+    IN p_asunto VARCHAR(40), IN p_mensaje TEXT, IN p_estado VARCHAR(15)
+)
+SQL SECURITY INVOKER
+BEGIN
+    IF p_estado IS NULL OR p_estado NOT IN ('NUEVO','LEIDO','RESPONDIDO') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Estado de contacto inválido';
+    END IF;
+    UPDATE contactos SET nombre=p_nombre, email=p_email, asunto=p_asunto,
+        mensaje=p_mensaje, estado=p_estado WHERE id=p_id;
+END$$
+
+-- El contador se modifica dentro de la misma operación que el usuario.
+-- InnoDB bloquea esta fila; si falla la operación se revierte también el contador.
+CREATE TRIGGER tr_usuarios_after_insert AFTER INSERT ON usuarios FOR EACH ROW
+BEGIN
+    IF NEW.id_rol = 1 AND NEW.estado = 'ACTIVO' THEN
+        UPDATE control_administradores SET total_activos=total_activos+1 WHERE id=1;
+    END IF;
+END$$
+CREATE TRIGGER tr_usuarios_before_update BEFORE UPDATE ON usuarios FOR EACH ROW
+BEGIN
+    IF OLD.id_rol = 1 AND OLD.estado = 'ACTIVO'
+       AND (NEW.id_rol <> 1 OR NEW.estado <> 'ACTIVO') THEN
+        UPDATE control_administradores SET total_activos=total_activos-1 WHERE id=1 AND total_activos>1;
+        IF ROW_COUNT() = 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Debe existir al menos un administrador activo';
+        END IF;
+    ELSEIF (OLD.id_rol <> 1 OR OLD.estado <> 'ACTIVO') AND NEW.id_rol=1 AND NEW.estado='ACTIVO' THEN
+        UPDATE control_administradores SET total_activos=total_activos+1 WHERE id=1;
+    END IF;
+END$$
+CREATE TRIGGER tr_usuarios_before_delete BEFORE DELETE ON usuarios FOR EACH ROW
+BEGIN
+    IF OLD.id_rol = 1 AND OLD.estado = 'ACTIVO' THEN
+        UPDATE control_administradores SET total_activos=total_activos-1 WHERE id=1 AND total_activos>1;
+        IF ROW_COUNT() = 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Debe existir al menos un administrador activo';
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
+
+
+-- =====================================================
+-- SEGURIDAD Y CONTROL DE ACCESO
+-- =====================================================
+
+-- Creacion del usuario para la conexion con la aplicacion web.
+CREATE USER IF NOT EXISTS 'hormiga_app'@'localhost'
+IDENTIFIED BY 'CAMBIAR_POR_CONTRASENA_LOCAL';
+
+-- Configuracion de la contraseña y permisos del usuario.
+ALTER USER 'hormiga_app'@'localhost'
+IDENTIFIED BY 'CAMBIAR_POR_CONTRASENA_LOCAL';
+
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'hormiga_app'@'localhost';
+
+-- Asignacion de permisos sobre las tablas.
+GRANT SELECT ON hormiga_visual.roles TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.usuarios TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.contactos TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.paquetes TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, DELETE ON hormiga_visual.paquete_detalles TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.fotografos TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.modelos TO 'hormiga_app'@'localhost';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON hormiga_visual.fotografias TO 'hormiga_app'@'localhost';
+
+-- Permiso para consultar la vista.
+GRANT SELECT ON hormiga_visual.vista_resumen_admin TO 'hormiga_app'@'localhost';
+
+-- Permiso para ejecutar el procedimiento almacenado.
+GRANT EXECUTE ON PROCEDURE hormiga_visual.sp_actualizar_contacto TO 'hormiga_app'@'localhost';
+
+-- Consulta de los permisos asignados.
+SHOW GRANTS FOR 'hormiga_app'@'localhost';

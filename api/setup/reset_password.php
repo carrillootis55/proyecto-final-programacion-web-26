@@ -28,7 +28,7 @@ $configuracion = [
     'nombre_usuario'    => 'admin_hormiga',
 
     // Nueva contraseña (mínimo 8 caracteres)
-    'nueva_contrasena'  => 'Admin2026!',
+    'nueva_contrasena'  => '',
 
     // Si es true, crea el usuario si no existe (solo para primer admin)
     'crear_si_no_existe' => false,
@@ -47,6 +47,18 @@ $configuracion = [
 
 echo "=== RESET DE CONTRASEÑA — Hormiga Visual ===\n";
 echo "Fecha: " . date('Y-m-d H:i:s') . "\n\n";
+
+// Solicitar y validar la nueva contraseña.
+echo "Ingresa la nueva contraseña: ";
+$configuracion['nueva_contrasena'] = rtrim(fgets(STDIN), "\r\n");
+
+if (strlen($configuracion['nueva_contrasena']) < 8 ||
+    strlen($configuracion['nueva_contrasena']) > 72 ||
+    str_contains($configuracion['nueva_contrasena'], "\0")) {
+
+    echo "ERROR: La contraseña debe tener entre 8 y 72 bytes y no contener caracteres nulos.\n";
+    exit(1);
+}
 
 $pdo = conectar();
 

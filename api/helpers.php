@@ -1,24 +1,17 @@
 <?php
 // helpers.php ampliado con roles reales (admin,
 // gestor_catalogo, gestor_contenido), verificación de permisos por operación,
-// tokens CSRF y cabeceras CORS seguras para entorno local Apache.
+// tokens CSRF y respuestas JSON para el mismo origen.
 
 // ============================================================
 // CABECERAS CORS PARA ENTORNO LOCAL (XAMPP)
 // ============================================================
 
 /**
- * Establece las cabeceras para permitir peticiones desde el mismo origen bajo XAMPP.
- * En producción se debe restringir Access-Control-Allow-Origin al dominio real.
+ * Responde a OPTIONS; la aplicación utiliza el mismo origen.
  */
 function establecerCabeceras(): void {
-    if (!headers_sent()) {
-        header('Access-Control-Allow-Origin: *');
-        header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
-        header('Access-Control-Allow-Credentials: true');
-        header('Vary: Origin');
-    }
+    // Las páginas y las APIs se sirven desde el mismo origen; no se habilita CORS abierto.
     // Responder a preflight OPTIONS de inmediato
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
         http_response_code(204);
@@ -54,7 +47,7 @@ function iniciarSesionSegura(): void {
             'lifetime' => 0,
             'path'     => '/',
             'domain'   => '',
-            'secure'   => false,   // true en producción HTTPS
+            'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
             'httponly' => true,
             'samesite' => 'Lax'
         ]);
@@ -72,7 +65,22 @@ function iniciarSesionSegura(): void {
  */
 function estaAutenticado(): bool {
     iniciarSesionSegura();
-    return !empty($_SESSION['hv_autenticado']) && $_SESSION['hv_autenticado'] === true;
+    if (empty($_SESSION['hv_autenticado']) || empty($_SESSION['hv_id_usuario'])) return false;
+    // Consultar el estado y rol actuales: una cuenta desactivada pierde acceso.
+    static $verificada = null;
+    if ($verificada !== null) return $verificada;
+    try {
+        $stmt = conectar()->prepare('SELECT u.nombre_usuario, u.estado, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id_rol=u.id_rol WHERE u.id_usuario=:id');
+        $stmt->execute(['id' => $_SESSION['hv_id_usuario']]);
+        $usuario = $stmt->fetch();
+        if (!$usuario || $usuario['estado'] !== 'ACTIVO') { $_SESSION = []; return $verificada = false; }
+        $_SESSION['hv_rol'] = $usuario['rol'];
+        $_SESSION['hv_nombre_usuario'] = $usuario['nombre_usuario'];
+        return $verificada = true;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        responder(['error' => 'No se pudo verificar la sesión.'], 500);
+    }
 }
 
 /**
@@ -126,7 +134,7 @@ function requerirRol(array $rolesPermitidos): void {
 /**
  * Verifica si el usuario autenticado es administrador.
  * Compatible con helpers anteriores (esAdminAutenticado).
- * NUEVO - 29 de noviembre de 2026: consulta sesión real de DB, no credenciales fijas.
+ * Comprueba el rol de la sesión vigente.
  */
 function esAdminAutenticado(): bool {
     return estaAutenticado() && obtenerRolSesion() === 'admin';
