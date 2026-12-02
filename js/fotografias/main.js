@@ -82,6 +82,7 @@ class CarruselGaleria {
     img.src = new URL(`../../${foto.ruta}`, import.meta.url).href;
     img.alt = foto.titulo || `Fotografía ${this.orientacion}`;
     img.loading = "lazy";
+    img.addEventListener("error", () => console.error("No se pudo cargar la imagen:", img.src));
 
     const figcaption = crearElemento("figcaption", "carrusel-vertical__pie");
     const h3 = crearElemento("h3", "", foto.titulo || "Sin título");

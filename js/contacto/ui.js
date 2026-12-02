@@ -1,7 +1,7 @@
 // Aqui la vista se muestra y limpia mensajes de error en el DOM.
 
 //Se importa SweetAlert2 desde node_modules
-import Swal from "../../node_modules/sweetalert2/dist/sweetalert2.esm.all.js";
+import Swal from "../swal-seguro.js";
 
 // Muestra cada error debajo del campo correspondiente.
 export function mostrarErrores(formulario, errores) {

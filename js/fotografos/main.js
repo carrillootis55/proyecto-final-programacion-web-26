@@ -55,6 +55,11 @@ async function cargarFotografosPublicos() {
     }
 
     contenedor.replaceChildren(...datos.map(crearTarjetaFotografo));
+
+    // Las tarjetas se crean con JS: el navegador ya no puede saltar al #fotografo-ID por sí solo.
+    if (location.hash.startsWith("#fotografo-")) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } catch (error) {
     console.warn("No se pudo actualizar fotógrafos desde MySQL; se conserva el contenido de respaldo:", error.message);
   }

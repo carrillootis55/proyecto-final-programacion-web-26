@@ -2,7 +2,7 @@
 // Verifica que el usuario esté autenticado con rol 'admin', carga los roles desde MySQL,
 // valida los campos y crea usuarios mediante POST /api/usuarios.php con protección CSRF.
 
-import Swal from "../../node_modules/sweetalert2/dist/sweetalert2.esm.all.js";
+import Swal from "../swal-seguro.js";
 
 let csrfToken = "";
 
@@ -142,7 +142,13 @@ async function enviarFormulario(evento) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+function iniciarFormularioUsuario() {
   if (form) form.addEventListener("submit", enviarFormulario);
   verificarAccesoAdmin();
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", iniciarFormularioUsuario);
+} else {
+  iniciarFormularioUsuario();
+}

@@ -4,7 +4,7 @@
 // manejo seguro de respuestas 204 y CRUD completo para Contactos, Paquetes, Fotografías,
 // Fotógrafos, Modelos y Usuarios.
 
-import Swal from "../../node_modules/sweetalert2/dist/sweetalert2.esm.all.js";
+import Swal from "../swal-seguro.js";
 
 // =========================================================
 // ESTADO GLOBAL DE SESIÓN (en memoria)
@@ -41,6 +41,32 @@ const ETIQUETAS_ROL = {
   gestor_contenido: "GESTOR DE CONTENIDO (FOTOGRAFÍAS Y MODELOS)",
 };
 
+// Límite de peso para imágenes subidas desde el dispositivo (el servidor aplica el mismo límite).
+const MAX_IMAGEN_MB = 5;
+const MAX_IMAGEN_BYTES = MAX_IMAGEN_MB * 1024 * 1024;
+const AVISO_IMAGEN = `<small class="aviso-imagen">Formatos permitidos: JPG, PNG o WebP. La imagen debe pesar menos de ${MAX_IMAGEN_MB} MB.</small>`;
+
+function mensajePesoImagen(archivo) {
+  const pesoMB = (archivo.size / (1024 * 1024)).toFixed(1);
+  return `La imagen "${archivo.name}" pesa ${pesoMB} MB. Debe pesar menos de ${MAX_IMAGEN_MB} MB.`;
+}
+
+// Aviso inmediato en cualquier ventana emergente: si el archivo elegido es muy pesado se descarta.
+document.addEventListener("change", (evento) => {
+  const input = evento.target;
+  if (!(input instanceof HTMLInputElement) || input.type !== "file" || !input.closest(".swal2-popup")) return;
+  const archivo = input.files?.[0];
+  if (!archivo) return;
+
+  if (archivo.size >= MAX_IMAGEN_BYTES) {
+    input.value = "";
+    if (typeof Swal.showValidationMessage === "function") Swal.showValidationMessage(mensajePesoImagen(archivo));
+    else window.alert(mensajePesoImagen(archivo));
+  } else if (typeof Swal.resetValidationMessage === "function") {
+    Swal.resetValidationMessage();
+  }
+});
+
 function sanitizarTexto(texto) {
   if (typeof texto !== "string") return "";
   return texto
@@ -64,6 +90,10 @@ async function apiFetch(url, opciones = {}) {
   }
 
   const esFormData = opciones.body instanceof FormData;
+  const imagenAdjunta = esFormData ? opciones.body.get("imagen") : null;
+  if (imagenAdjunta instanceof File && imagenAdjunta.size >= MAX_IMAGEN_BYTES) {
+    throw new Error(mensajePesoImagen(imagenAdjunta));
+  }
   if (!esFormData && opciones.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
@@ -99,7 +129,7 @@ async function prepararImagen(datos, modulo) {
     const fd = new FormData();
     fd.append("imagen", archivo);
     fd.append("modulo", modulo);
-    const subida = await apiFetch("../api/subir_imagen.php", {method:"POST", body:fd});
+    const subida = await apiFetch("../api/subir_imagen.php", { method: "POST", body: fd });
     campos.imagen = subida.ruta;
   }
   return campos;
@@ -180,10 +210,39 @@ async function cargarModulosPermitidos() {
   actualizarResumen();
 }
 
+// Cuenta los registros usando los mismos listados que ya usa el panel (no depende de api/resumen.php).
+async function obtenerTotalesResumen() {
+  const fuentes = {
+    contactos: "../api/contactos.php",
+    paquetes: "../api/paquetes.php",
+    fotografias: "../api/fotografias.php",
+    fotografos: "../api/fotografos.php",
+    modelos: "../api/modelos.php",
+    usuarios: "../api/usuarios.php",
+  };
+  const totales = {};
+  await Promise.all(
+    Object.entries(fuentes).map(async ([clave, url]) => {
+      try {
+        const lista = await apiFetch(url);
+        totales[clave] = Array.isArray(lista) ? lista.length : 0;
+      } catch (error) {
+        totales[clave] = 0;
+      }
+    }),
+  );
+  return totales;
+}
+
 async function actualizarResumen() {
   if (!resumenTarjetas) return;
   let totales;
-  try { totales = await apiFetch("../api/resumen.php"); } catch (error) { resumenTarjetas.textContent = error.message; return; }
+  try {
+    totales = await obtenerTotalesResumen();
+  } catch (error) {
+    resumenTarjetas.textContent = error.message;
+    return;
+  }
   if (!rolActual) return;
   resumenTarjetas.replaceChildren();
 
@@ -271,7 +330,7 @@ async function iniciarSesion(evento) {
   evento.preventDefault();
 
   const usuario = (inputLoginUser?.value || "").trim();
-  const password = (inputLoginPass?.value || "");
+  const password = inputLoginPass?.value || "";
 
   if (!usuario || !password) {
     Swal.fire({
@@ -495,7 +554,12 @@ async function consultarMensajePorId(id) {
 
 async function editarContacto(contacto) {
   let paquetes;
-  try { paquetes = await apiFetch("../api/paquetes.php"); } catch (error) { Swal.fire("Error", error.message, "error"); return; }
+  try {
+    paquetes = await apiFetch("../api/paquetes.php");
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+    return;
+  }
   const res = await Swal.fire({
     title: "Editar contacto",
     html: `
@@ -518,8 +582,9 @@ async function editarContacto(contacto) {
       document.querySelector("#editar-nombre").value = contacto.nombre;
       document.querySelector("#editar-email").value = contacto.email;
       const select = document.querySelector("#editar-asunto");
-      paquetes.forEach(p => select.add(new Option(p.nombre, p.slug)));
-      if (![...select.options].some(o => o.value === contacto.asunto)) select.add(new Option(`${contacto.asunto} (histórico)`, contacto.asunto));
+      paquetes.forEach((p) => select.add(new Option(p.nombre, p.slug)));
+      if (![...select.options].some((o) => o.value === contacto.asunto))
+        select.add(new Option(`${contacto.asunto} (histórico)`, contacto.asunto));
       select.value = contacto.asunto;
       document.querySelector("#editar-estado").value = contacto.estado;
       document.querySelector("#editar-mensaje").value = contacto.mensaje;
@@ -618,7 +683,9 @@ async function cargarPaquetesAdmin() {
 
       acciones.append(btnEdit, btnDel);
       const img = document.createElement("img");
-      img.src = `../${p.imagen}`; img.alt = p.alt; img.className = "paquete-card__imagen";
+      img.src = `../${p.imagen}`;
+      img.alt = p.alt;
+      img.className = "paquete-card__imagen";
       tarjeta.append(img, titulo, precio, resumen, acciones);
       listaPaquetesAdmin.appendChild(tarjeta);
     });
@@ -647,7 +714,7 @@ async function abrirModalPaquete(paquete = null) {
       <label for="paq-imagen">Ruta imagen (assets/imgIndex/DSC_0586.jpg)</label>
       <input id="paq-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
       <label for="paq-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
-      <input id="paq-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">
+      <input id="paq-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="paq-alt">Texto alternativo de la imagen</label>
       <input id="paq-alt" class="swal2-input" placeholder="Texto alternativo de la imagen">
       <label for="paq-moneda">Moneda (MXN)</label>
@@ -694,7 +761,9 @@ async function abrirModalPaquete(paquete = null) {
         moneda: document.querySelector("#paq-moneda").value.trim(),
         imagen: document.querySelector("#paq-imagen").value.trim(),
         archivo: document.querySelector("#paq-archivo").files[0] || null,
-        alt: document.querySelector("#paq-alt").value.trim() || `Paquete ${document.querySelector("#paq-nombre").value.trim()} Hormiga Visual`,
+        alt:
+          document.querySelector("#paq-alt").value.trim() ||
+          `Paquete ${document.querySelector("#paq-nombre").value.trim()} Hormiga Visual`,
         resumen: document.querySelector("#paq-resumen").value.trim(),
         detalles,
       };
@@ -822,8 +891,12 @@ async function cargarFotografiasAdmin() {
 async function abrirModalFotografia(foto = null) {
   const esEdicion = Boolean(foto);
   let fotografos, modelos;
-  try { [fotografos, modelos] = await Promise.all([apiFetch("../api/fotografos.php"), apiFetch("../api/modelos.php")]); }
-  catch (error) { Swal.fire("Error", error.message, "error"); return; }
+  try {
+    [fotografos, modelos] = await Promise.all([apiFetch("../api/fotografos.php"), apiFetch("../api/modelos.php")]);
+  } catch (error) {
+    Swal.fire("Error", error.message, "error");
+    return;
+  }
   const res = await Swal.fire({
     titleText: esEdicion ? `Editar Fotografía #${foto.id_fotografia}` : "Subir / Agregar Fotografía",
     html: `
@@ -839,7 +912,10 @@ async function abrirModalFotografia(foto = null) {
       <input id="foto-orden" type="number" class="swal2-input" placeholder="Orden (ej. 1)">
       <label for="foto-fotografo">Fotógrafo</label><select id="foto-fotografo" class="swal2-select"><option value="">Sin asignar</option></select>
       <label for="foto-modelo">Modelo</label><select id="foto-modelo" class="swal2-select"><option value="">Sin asignar</option></select>
-      ${esEdicion ? '<input id="foto-ruta" class="swal2-input" placeholder="Ruta imagen">' : '<input id="foto-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file"><input id="foto-ruta" class="swal2-input" placeholder="O escribe ruta existente (opcional si subes archivo)">'}
+      <label for="foto-archivo">${esEdicion ? "Cambiar imagen (opcional): selecciona un archivo de tu dispositivo" : "Imagen: selecciona un archivo de tu dispositivo"}</label>
+      <input id="foto-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
+      <label for="foto-ruta">${esEdicion ? "Ruta actual (se reemplaza si eliges un archivo)" : "O escribe una ruta existente (opcional si subes archivo)"}</label>
+      <input id="foto-ruta" class="swal2-input" placeholder="Ruta imagen">
     `,
     showCancelButton: true,
     confirmButtonText: esEdicion ? "Guardar cambios" : "Guardar Fotografía",
@@ -851,10 +927,12 @@ async function abrirModalFotografia(foto = null) {
       document.querySelector("#foto-orden").value = foto?.orden ?? 0;
       const selectF = document.querySelector("#foto-fotografo");
       const selectM = document.querySelector("#foto-modelo");
-      fotografos.forEach(f => selectF.add(new Option(f.nombre, f.id_fotografo)));
-      modelos.forEach(m => selectM.add(new Option(m.nombre, m.id_modelo)));
-      if (foto?.id_fotografo && ![...selectF.options].some(o=>o.value===String(foto.id_fotografo))) selectF.add(new Option(foto.nombre_fotografo || "Fotógrafo existente", foto.id_fotografo));
-      if (foto?.id_modelo && ![...selectM.options].some(o=>o.value===String(foto.id_modelo))) selectM.add(new Option(foto.nombre_modelo || "Modelo existente", foto.id_modelo));
+      fotografos.forEach((f) => selectF.add(new Option(f.nombre, f.id_fotografo)));
+      modelos.forEach((m) => selectM.add(new Option(m.nombre, m.id_modelo)));
+      if (foto?.id_fotografo && ![...selectF.options].some((o) => o.value === String(foto.id_fotografo)))
+        selectF.add(new Option(foto.nombre_fotografo || "Fotógrafo existente", foto.id_fotografo));
+      if (foto?.id_modelo && ![...selectM.options].some((o) => o.value === String(foto.id_modelo)))
+        selectM.add(new Option(foto.nombre_modelo || "Modelo existente", foto.id_modelo));
       selectF.value = foto?.id_fotografo || "";
       selectM.value = foto?.id_modelo || "";
       const rutaInput = document.querySelector("#foto-ruta");
@@ -869,7 +947,16 @@ async function abrirModalFotografia(foto = null) {
       const archivo = archivoInput?.files?.[0] || null;
       const ruta = document.querySelector("#foto-ruta")?.value.trim() || "";
 
-      return { titulo, descripcion, orientacion, orden, archivo, ruta, id_fotografo: document.querySelector("#foto-fotografo").value || null, id_modelo: document.querySelector("#foto-modelo").value || null };
+      return {
+        titulo,
+        descripcion,
+        orientacion,
+        orden,
+        archivo,
+        ruta,
+        id_fotografo: document.querySelector("#foto-fotografo").value || null,
+        id_modelo: document.querySelector("#foto-modelo").value || null,
+      };
     },
   });
 
@@ -878,6 +965,14 @@ async function abrirModalFotografia(foto = null) {
   try {
     const val = res.value;
     if (esEdicion) {
+      // Si se eligió un archivo nuevo, primero se sube y su ruta reemplaza a la anterior.
+      if (val.archivo) {
+        const fdImg = new FormData();
+        fdImg.append("imagen", val.archivo);
+        fdImg.append("modulo", "fotografias");
+        const subida = await apiFetch("../api/subir_imagen.php", { method: "POST", body: fdImg });
+        val.ruta = subida.ruta;
+      }
       await apiFetch(`../api/fotografias.php?id=${foto.id_fotografia}`, {
         method: "PUT",
         body: JSON.stringify({
@@ -1010,7 +1105,7 @@ async function abrirModalFotografo(fotografo = null) {
       <label for="fg-imagen">Ruta imagen (assets/imgIndex/gabo.jpg)</label>
       <input id="fg-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/gabo.jpg)">
       <label for="fg-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
-      <input id="fg-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">
+      <input id="fg-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="fg-telefono">Teléfono privado (opcional)</label>
       <input id="fg-telefono" type="tel" class="swal2-input" placeholder="Teléfono privado">
       <label><input id="fg-borrar-telefono" type="checkbox"> Borrar teléfono guardado</label>
@@ -1029,7 +1124,9 @@ async function abrirModalFotografo(fotografo = null) {
       document.querySelector("#fg-especialidad").value = fotografo?.especialidad || "";
       document.querySelector("#fg-imagen").value = fotografo?.imagen || "assets/imgIndex/gabo.jpg";
       document.querySelector("#fg-telefono").value = fotografo?.telefono || "";
-      if (fotografo?.telefono_no_legible) document.querySelector("#fg-telefono").placeholder = "Dato anterior no legible; escribe uno nuevo si lo conoces";
+      if (fotografo?.telefono_no_legible)
+        document.querySelector("#fg-telefono").placeholder =
+          "Dato anterior no legible; escribe uno nuevo si lo conoces";
       document.querySelector("#fg-estado").value = fotografo?.estado || "ACTIVO";
       document.querySelector("#fg-descripcion").value = fotografo?.descripcion || "";
     },
@@ -1037,8 +1134,10 @@ async function abrirModalFotografo(fotografo = null) {
       nombre: document.querySelector("#fg-nombre").value.trim(),
       especialidad: document.querySelector("#fg-especialidad").value.trim(),
       imagen: document.querySelector("#fg-imagen").value.trim(),
-        archivo: document.querySelector("#fg-archivo").files[0] || null,
-        telefono: document.querySelector("#fg-borrar-telefono").checked ? "" : (document.querySelector("#fg-telefono").value.trim() || undefined),
+      archivo: document.querySelector("#fg-archivo").files[0] || null,
+      telefono: document.querySelector("#fg-borrar-telefono").checked
+        ? ""
+        : document.querySelector("#fg-telefono").value.trim() || undefined,
       estado: document.querySelector("#fg-estado").value,
       descripcion: document.querySelector("#fg-descripcion").value.trim(),
     }),
@@ -1147,7 +1246,7 @@ async function abrirModalModelo(modelo = null) {
       <label for="mod-imagen">Ruta imagen (assets/imgIndex/DSC_0586.jpg)</label>
       <input id="mod-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
       <label for="mod-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
-      <input id="mod-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">
+      <input id="mod-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="mod-telefono">Teléfono privado (opcional)</label>
       <input id="mod-telefono" type="tel" class="swal2-input" placeholder="Teléfono privado">
       <label><input id="mod-borrar-telefono" type="checkbox"> Borrar teléfono guardado</label>
@@ -1165,15 +1264,19 @@ async function abrirModalModelo(modelo = null) {
       document.querySelector("#mod-nombre").value = modelo?.nombre || "";
       document.querySelector("#mod-imagen").value = modelo?.imagen || "assets/imgIndex/DSC_0586.jpg";
       document.querySelector("#mod-telefono").value = modelo?.telefono || "";
-      if (modelo?.telefono_no_legible) document.querySelector("#mod-telefono").placeholder = "Dato anterior no legible; escribe uno nuevo si lo conoces";
+      if (modelo?.telefono_no_legible)
+        document.querySelector("#mod-telefono").placeholder =
+          "Dato anterior no legible; escribe uno nuevo si lo conoces";
       document.querySelector("#mod-estado").value = modelo?.estado || "ACTIVO";
       document.querySelector("#mod-descripcion").value = modelo?.descripcion || "";
     },
     preConfirm: () => ({
       nombre: document.querySelector("#mod-nombre").value.trim(),
       imagen: document.querySelector("#mod-imagen").value.trim(),
-        archivo: document.querySelector("#mod-archivo").files[0] || null,
-        telefono: document.querySelector("#mod-borrar-telefono").checked ? "" : (document.querySelector("#mod-telefono").value.trim() || undefined),
+      archivo: document.querySelector("#mod-archivo").files[0] || null,
+      telefono: document.querySelector("#mod-borrar-telefono").checked
+        ? ""
+        : document.querySelector("#mod-telefono").value.trim() || undefined,
       estado: document.querySelector("#mod-estado").value,
       descripcion: document.querySelector("#mod-descripcion").value.trim(),
     }),
@@ -1317,10 +1420,10 @@ async function abrirModalUsuario(usuario) {
   if (!res.isConfirmed) return;
 
   try {
-      await apiFetch(`../api/usuarios.php?id=${usuario.id_usuario}`, {
-        method: "PUT",
-        body: JSON.stringify(res.value),
-      });
+    await apiFetch(`../api/usuarios.php?id=${usuario.id_usuario}`, {
+      method: "PUT",
+      body: JSON.stringify(res.value),
+    });
     await Swal.fire("Guardado", "Usuario actualizado en MySQL.", "success");
     await cargarUsuariosAdmin();
     actualizarResumen();
@@ -1354,7 +1457,30 @@ async function eliminarUsuario(usuario) {
 // =========================================================
 // INICIALIZACIÓN DE EVENTOS DEL DOM
 // =========================================================
-document.addEventListener("DOMContentLoaded", () => {
+// Copia el título de cada columna a data-label en cada celda; el CSS lo usa en pantallas pequeñas
+// para mostrar cada fila como una tarjeta legible en lugar de una tabla desbordada.
+function etiquetarTablasAdmin() {
+  document.querySelectorAll(".panel-administracion .admin-tabla").forEach((tabla) => {
+    const titulos = [...tabla.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    const tbody = tabla.querySelector("tbody");
+    if (!tbody || titulos.length === 0) return;
+
+    const etiquetar = () => {
+      tbody.querySelectorAll("tr").forEach((tr) => {
+        [...tr.children].forEach((td, i) => {
+          if (td.colSpan > 1 || !titulos[i]) return;
+          if (td.dataset.label !== titulos[i]) td.dataset.label = titulos[i];
+        });
+      });
+    };
+
+    etiquetar();
+    new MutationObserver(etiquetar).observe(tbody, { childList: true });
+  });
+}
+
+function iniciarPanelAdmin() {
+  etiquetarTablasAdmin();
   if (formLogin) formLogin.addEventListener("submit", iniciarSesion);
   if (btnCerrarSesion) btnCerrarSesion.addEventListener("click", cerrarSesion);
 
@@ -1412,4 +1538,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 30000);
 
   verificarSesionActiva();
-});
+}
+
+// swal-seguro.js usa await al cargar SweetAlert, por lo que este módulo puede terminar de cargarse
+// después de DOMContentLoaded; si ya ocurrió, se inicia de inmediato.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", iniciarPanelAdmin);
+} else {
+  iniciarPanelAdmin();
+}

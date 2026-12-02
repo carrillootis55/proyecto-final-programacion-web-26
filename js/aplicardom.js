@@ -1000,6 +1000,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  // Al hacer clic en un enlace ("Ver más", etc.) dentro de los resultados se descarta el término
+  // guardado; si no, la página destino lo restaura, vuelve a ocultar su contenido y parece que no carga nada.
+  document.addEventListener("click", (e) => {
+    const enlace = e.target.closest("#zona-resultados-busqueda a[href]");
+    if (enlace) sessionStorage.removeItem(CLAVE_STORAGE_BUSQUEDA);
+  });
+
   //Prevenir recarga de página al enviar el formulario
   if (formBuscador) {
     formBuscador.addEventListener("submit", (e) => {
@@ -1023,25 +1030,71 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================================
   // Los registros administrables se consultan en las APIs; las páginas informativas siguen siendo estáticas.
   const categoriasDinamicas = ["paquete", "fotografo", "modelo", "fotografia", "galeria"];
-  CATALOGO_ELEMENTOS_ORIGINALES = CATALOGO_ELEMENTOS_ORIGINALES.filter(i => !categoriasDinamicas.includes(i.categoria));
+  CATALOGO_ELEMENTOS_ORIGINALES = CATALOGO_ELEMENTOS_ORIGINALES.filter(
+    (i) => !categoriasDinamicas.includes(i.categoria),
+  );
   const base = estaEnSubcarpetaPages() ? "../" : "";
-  const escapar = valor => String(valor ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const escapar = (valor) =>
+    String(valor ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
   const agregar = (categoria, titulo, texto, imagen, enlace) => {
-    const ruta = categoria === "paquete" ? "paquetes.html" : categoria === "fotografo" ? "fotografos.html" : categoria === "modelo" ? "modelos.html" : "fotografias.html";
+    const ruta =
+      categoria === "paquete"
+        ? "paquetes.html"
+        : categoria === "fotografo"
+          ? "fotografos.html"
+          : categoria === "modelo"
+            ? "modelos.html"
+            : "fotografias.html";
     const html = `<article class="${categoria === "paquete" ? "paquete-card card" : "tarjeta-horizontal"}"><figure class="${categoria === "paquete" ? "paquete-card__figura" : "tarjeta-horizontal__marco-foto"}"><img class="${categoria === "paquete" ? "paquete-card__imagen" : "tarjeta-horizontal__foto"}" src="${escapar(imagen)}" alt="${escapar(titulo)}"></figure><div class="${categoria === "paquete" ? "paquete-card__cuerpo" : "tarjeta-horizontal__info"}"><h2>${escapar(titulo)}</h2><p>${escapar(texto)}</p><a class="boton-box" href="${escapar(enlace)}">Ver más</a></div></article>`;
-    CATALOGO_ELEMENTOS_ORIGINALES.push({categoria, origen: estaEnSubcarpetaPages() ? `pages/${ruta}` : "index.html", titulo, html, textoBuscable:normalizarTexto(`${categoria} ${titulo} ${texto}`)});
-  };
-  Promise.allSettled(["paquetes","fotografos","modelos","fotografias"].map(async modulo => {
-    const respuesta = await fetch(`${base}api/${modulo}.php?publico=1`); if (!respuesta.ok) throw new Error(modulo);
-    const registros=await respuesta.json();
-    const prefijo=estaEnSubcarpetaPages()?"":"pages/";
-    registros.forEach(p => {
-      if (modulo==="paquetes") agregar("paquete", `${p.nombre} ($${p.precio} ${p.moneda})`, `${p.resumen} ${p.detalles.map(d=>`${d.destacado} ${d.texto}`).join(" ")}`,base+p.imagen,prefijo+p.enlace);
-      else if (modulo==="fotografos") agregar("fotografo",p.nombre,`${p.especialidad} ${p.descripcion}`,base+p.imagen,`${prefijo}fotografos.html#fotografo-${p.id_fotografo}`);
-      else if (modulo==="modelos") agregar("modelo",p.nombre,p.descripcion,base+p.imagen,`${prefijo}modelos.html`);
-      else agregar("fotografia",p.titulo || "Fotografía",`${p.descripcion || ""} ${p.orientacion}`,base+p.ruta,`${prefijo}fotografias.html`);
+    CATALOGO_ELEMENTOS_ORIGINALES.push({
+      categoria,
+      origen: estaEnSubcarpetaPages() ? `pages/${ruta}` : "index.html",
+      titulo,
+      html,
+      textoBuscable: normalizarTexto(`${categoria} ${titulo} ${texto}`),
     });
-  })).then(()=>{if (buscador?.value.trim()) ejecutarBusquedaLocal(buscador.value);});
+  };
+  Promise.allSettled(
+    ["paquetes", "fotografos", "modelos", "fotografias"].map(async (modulo) => {
+      const respuesta = await fetch(`${base}api/${modulo}.php?publico=1`);
+      if (!respuesta.ok) throw new Error(modulo);
+      const registros = await respuesta.json();
+      const prefijo = estaEnSubcarpetaPages() ? "" : "pages/";
+      registros.forEach((p) => {
+        if (modulo === "paquetes")
+          agregar(
+            "paquete",
+            `${p.nombre} ($${p.precio} ${p.moneda})`,
+            `${p.resumen} ${p.detalles.map((d) => `${d.destacado} ${d.texto}`).join(" ")}`,
+            base + p.imagen,
+            prefijo + p.enlace,
+          );
+        else if (modulo === "fotografos")
+          agregar(
+            "fotografo",
+            p.nombre,
+            `${p.especialidad} ${p.descripcion}`,
+            base + p.imagen,
+            `${prefijo}fotografos.html#fotografo-${p.id_fotografo}`,
+          );
+        else if (modulo === "modelos")
+          agregar("modelo", p.nombre, p.descripcion, base + p.imagen, `${prefijo}modelos.html`);
+        else
+          agregar(
+            "fotografia",
+            p.titulo || "Fotografía",
+            `${p.descripcion || ""} ${p.orientacion}`,
+            base + p.ruta,
+            `${prefijo}fotografias.html`,
+          );
+      });
+    }),
+  ).then(() => {
+    if (buscador?.value.trim()) ejecutarBusquedaLocal(buscador.value);
+  });
   const terminoGuardado = sessionStorage.getItem(CLAVE_STORAGE_BUSQUEDA);
   if (terminoGuardado && terminoGuardado.trim() !== "") {
     if (buscador) {

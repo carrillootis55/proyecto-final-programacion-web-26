@@ -1,11 +1,9 @@
 <?php
+require_once __DIR__ . '/compat.php';
 // helpers.php ampliado con roles reales (admin,
 // gestor_catalogo, gestor_contenido), verificación de permisos por operación,
 // tokens CSRF y respuestas JSON para el mismo origen.
 
-// ============================================================
-// CABECERAS CORS PARA ENTORNO LOCAL (XAMPP)
-// ============================================================
 
 /**
  * Responde a OPTIONS; la aplicación utiliza el mismo origen.

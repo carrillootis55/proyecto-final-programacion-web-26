@@ -4,3 +4,4 @@ api/config.php
 .env.local
 assets/uploads/*
 !assets/uploads/.htaccess
+lib

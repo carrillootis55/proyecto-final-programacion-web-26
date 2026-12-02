@@ -969,3 +969,173 @@
     border-radius: 12px;
     background: rgba(128, 128, 128, .08);
 }
+
+/* ===== 11. Panel administrativo responsivo ===== */
+.panel-administracion {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1100px;
+    padding-inline: clamp(10px, 3vw, 20px);
+}
+
+.panel-administracion .admin-dashboard,
+.panel-administracion .admin-auth-caja {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: clamp(14px, 4vw, 35px);
+}
+
+.panel-administracion .admin-dashboard__header,
+.panel-administracion .admin-bloque-cabecera {
+    flex-wrap: wrap;
+}
+
+.panel-administracion .admin-dashboard__header > *,
+.panel-administracion .admin-bloque-cabecera > * { min-width: 0; }
+.panel-administracion .admin-bloque-cabecera { margin-bottom: 18px; }
+
+.panel-administracion .admin-nav-tabs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+
+.panel-administracion .admin-nav-tabs .admin-tab {
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+}
+
+/* Tablas: nunca ensanchan la página; si no caben, se desplazan dentro de su contenedor. */
+.panel-administracion .admin-tabla-contenedor {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid rgba(var(--color-blanco-rgb), .12);
+    border-radius: var(--radio-sm, 6px);
+}
+
+.panel-administracion .admin-tabla { width: 100%; font-size: .88rem; }
+
+.panel-administracion .admin-tabla th,
+.panel-administracion .admin-tabla td {
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid rgba(var(--color-blanco-rgb), .1);
+}
+
+.panel-administracion .admin-tabla th { white-space: nowrap; font-size: .8rem; }
+.panel-administracion .admin-tabla td img { display: block; max-width: 64px; height: auto; }
+.panel-administracion .admin-tabla td:last-child { min-width: 150px; }
+
+.panel-administracion .admin-tabla td button {
+    margin: 3px !important;
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: .85rem;
+    white-space: normal;
+}
+
+/* Tarjetas de paquetes, fotógrafos, modelos y resumen. */
+.panel-administracion .admin-paquetes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+}
+
+.panel-administracion .admin-paquetes-grid .paquete-card {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.panel-administracion .admin-paquetes-grid .paquete-card div[style*="flex"] { flex-wrap: wrap; }
+.panel-administracion .admin-paquetes-grid .paquete-card button { flex: 1 1 110px; }
+
+/* Móvil: cada fila de tabla se convierte en una tarjeta. */
+@media (max-width: 720px) {
+    .panel-administracion .admin-tabla-contenedor { overflow: visible; border: 0; }
+
+    .panel-administracion .admin-tabla,
+    .panel-administracion .admin-tabla tbody,
+    .panel-administracion .admin-tabla tr,
+    .panel-administracion .admin-tabla td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .panel-administracion .admin-tabla thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    .panel-administracion .admin-tabla tr {
+        margin-bottom: 14px;
+        padding: 6px 12px;
+        background: rgba(var(--color-blanco-rgb), .03);
+        border: 1px solid rgba(var(--color-casual-rgb), .3);
+        border-radius: 10px;
+    }
+
+    .panel-administracion .admin-tabla td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        min-width: 0;
+        padding: 8px 0;
+        text-align: right;
+        border-bottom: 1px dashed rgba(var(--color-blanco-rgb), .12);
+    }
+
+    .panel-administracion .admin-tabla td::before {
+        content: attr(data-label);
+        flex: 0 0 38%;
+        max-width: 38%;
+        font-weight: 700;
+        text-align: left;
+    }
+
+    .panel-administracion .admin-tabla td:not([data-label])::before { content: none; }
+    .panel-administracion .admin-tabla td select { max-width: 60%; }
+
+    .panel-administracion .admin-tabla td:last-child {
+        flex-direction: column;
+        align-items: stretch;
+        text-align: left;
+        border-bottom: 0;
+    }
+
+    .panel-administracion .admin-tabla td:last-child::before { max-width: 100%; flex-basis: auto; }
+    .panel-administracion .admin-tabla td button { width: 100%; }
+    .panel-administracion .admin-bloque-cabecera > button { width: 100%; }
+}
+
+/* Ventanas emergentes (SweetAlert2) con formularios: caben en pantalla y se desplazan. */
+.swal2-popup { max-width: 94vw !important; box-sizing: border-box; }
+.swal2-popup:has(.swal2-input, .swal2-select, .swal2-file, .swal2-textarea) { width: min(94vw, 34rem) !important; }
+.swal2-html-container { max-height: 65vh; overflow-y: auto; text-align: left; }
+.swal2-html-container label { display: block; margin-top: .7em; font-size: .9rem; font-weight: 700; }
+
+.swal2-input, .swal2-select, .swal2-textarea, .swal2-file {
+    width: 100% !important;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: .3em 0 !important;
+}
+
+.swal2-actions { flex-wrap: wrap; gap: .5em; }
+
+/* Aviso de formatos y peso máximo bajo los selectores de imagen. */
+.aviso-imagen {
+    display: block;
+    margin: .2em 0 .8em;
+    font-size: .8rem;
+    opacity: .85;
+    text-align: left;
+}
