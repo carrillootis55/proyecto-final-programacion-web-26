@@ -148,13 +148,19 @@ try {
         case 'POST':
             $esMultipart = isset($_SERVER['CONTENT_TYPE']) && stripos($_SERVER['CONTENT_TYPE'], 'multipart/form-data') !== false;
 
+            // Se valida ANTES de guardar el archivo para no dejar imágenes huérfanas en el servidor.
+            $textos = $esMultipart ? $_POST : (leerCuerpoJSON());
+            if (trim($textos['titulo'] ?? '') === '' || trim($textos['descripcion'] ?? '') === '') {
+                responder(['error' => 'El título y la descripción son obligatorios.'], 422);
+            }
+
             if ($esMultipart) {
                 $rutaGuardada = procesarImagenSubida();
                 $entrada = $_POST;
                 $entrada['ruta'] = $rutaGuardada;
                 $datos = validarDatosFotografia($entrada, true);
             } else {
-                $entrada = leerCuerpoJSON();
+                $entrada = $textos;
                 $datos = validarDatosFotografia($entrada, true);
             }
 
@@ -270,4 +276,3 @@ try {
     error_log('[fotografias.php] ' . $e->getMessage());
     responder(['error' => 'Error interno del servidor.'], 500);
 }
-

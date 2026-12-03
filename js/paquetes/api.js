@@ -5,7 +5,7 @@ const URL_PAQUETES = new URL("../../api/paquetes.php", import.meta.url).href;
 
 // Devuelve el arreglo de paquetes. Si algo falla, lanza el error para que main.js lo muestre.
 export async function obtenerPaquetes() {
-  const respuesta = await fetch(URL_PAQUETES);
+  const respuesta = await fetch(URL_PAQUETES, { cache: "no-store" });
 
   // fetch no rechaza los errores 404 o 500, por eso se revisa res.ok.
   if (!respuesta.ok) {

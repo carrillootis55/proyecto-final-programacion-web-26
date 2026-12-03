@@ -126,6 +126,9 @@
     --color-exito: #26a65b;
     --color-exito-brillante: #2ecc71;
     --color-casual-claro: #ffb3a0;
+    --color-error: #ff7b72;
+    --color-fondo-neutro: rgba(128, 128, 128, 0.12);
+    --color-fondo-neutro-suave: rgba(128, 128, 128, 0.08);
 
     /* Sombras y filtros */
     --sombra-tarjeta: 0 8px 24px rgba(var(--color-negro-rgb), 0.12);
@@ -2931,15 +2934,15 @@ button:focus-visible,
 
 /* Estilos para los mensajes de validación del formulario de contacto */
 .error-campo {
-    color: #ff7b72;
+    color: var(--color-error);
     font-size: 0.85rem;
     line-height: 1.4;
     min-height: 0;
 }
 
 .campo-invalido {
-    border-color: #ff7b72 !important;
-    box-shadow: 0 0 0 1px #ff7b72;
+    border-color: var(--color-error) !important;
+    box-shadow: 0 0 0 1px var(--color-error);
 }
 
 .mensaje-formulario {
@@ -2953,12 +2956,12 @@ button:focus-visible,
 }
 
 .mensaje-formulario--error {
-    color: #ff7b72;
+    color: var(--color-error);
 }
 
 /* Estados de carga y error de los paquetes (fetch) */
 .mensaje-sin-resultados--error {
-    border-color: #ff7b72;
+    border-color: var(--color-error);
 }
 
 .mensaje-sin-resultados .mensaje-sin-resultados__boton {

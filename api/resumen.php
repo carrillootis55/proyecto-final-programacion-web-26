@@ -1,5 +1,5 @@
 <?php
-// Modelo: cuenta los registros directamente desde las tablas (no depende de ninguna vista de MySQL).
+// Modelo: cuenta los registros directamente desde las tablas.
 function consultarResumen(PDO $pdo): array {
     $tablas = [
         'contactos'   => 'contactos',

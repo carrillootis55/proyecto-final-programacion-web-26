@@ -16,4 +16,9 @@ try {
     },
   };
 }
+// Lee un color definido como variable CSS (css/styles.css) para no escribir colores fijos en el JS.
+export function colorCSS(nombre) {
+  return getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
+}
+
 export default Swal;

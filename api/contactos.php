@@ -1,7 +1,6 @@
 <?php
 // api/contactos.php actualizado con control de
-// acceso por roles (cualquier usuario autenticado: admin, gestor_catalogo, gestor_contenido),
-// protección CSRF en PUT/DELETE y cabeceras CORS seguras.
+// acceso por roles (cualquier usuario autenticado: admin, gestor_catalogo, gestor_contenido)
 
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
@@ -51,12 +50,12 @@ if (!in_array($metodo, ['GET', 'POST', 'PUT', 'DELETE'], true)) {
     responder(['error' => 'Metodo no permitido'], 405);
 }
 
-// NUEVO - 29 de noviembre de 2026: Consultar, editar y eliminar requieren sesion activa (cualquier rol interno)
+// Consultar, editar y eliminar requieren sesion activa (cualquier rol interno)
 if ($metodo !== 'POST') {
     requerirAutenticacion();
 }
 
-// NUEVO - 29 de noviembre de 2026: Proteccion CSRF para operaciones autenticadas que modifican datos
+// Proteccion CSRF para operaciones autenticadas que modifican datos
 if ($metodo === 'PUT' || $metodo === 'DELETE') {
     verificarCSRF();
 }
@@ -148,9 +147,20 @@ try {
             $estado = $entrada['estado'] ?? $actual['estado'];
             if (!in_array($estado, ['NUEVO','LEIDO','RESPONDIDO'], true)) responder(['error'=>'Estado inválido.'], 422);
             // El procedimiento actualiza la solicitud y valida su estado en MySQL.
-            $stmt = $pdo->prepare('CALL sp_actualizar_contacto(:id,:nombre,:email,:asunto,:mensaje,:estado)');
-            $stmt->execute(['id'=>$id,'estado'=>$estado] + $datos);
-            $stmt->closeCursor();
+            // Si el procedimiento no existe en el hosting (ej. InfinityFree no lo permite), se usa un UPDATE normal.
+            $parametros = ['id'=>$id,'estado'=>$estado] + $datos;
+            try {
+                $stmt = $pdo->prepare('CALL sp_actualizar_contacto(:id,:nombre,:email,:asunto,:mensaje,:estado)');
+                $stmt->execute($parametros);
+                $stmt->closeCursor();
+            } catch (PDOException $e) {
+                error_log('[contactos.php] sp_actualizar_contacto no disponible, se usa UPDATE: ' . $e->getMessage());
+                $stmt = $pdo->prepare(
+                    'UPDATE contactos SET nombre = :nombre, email = :email, asunto = :asunto,
+                            mensaje = :mensaje, estado = :estado WHERE id = :id'
+                );
+                $stmt->execute($parametros);
+            }
 
             $stmt = $pdo->prepare('SELECT * FROM contactos WHERE id = :id');
             $stmt->execute(['id' => $id]);

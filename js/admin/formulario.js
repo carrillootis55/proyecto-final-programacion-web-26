@@ -2,7 +2,7 @@
 // Verifica que el usuario esté autenticado con rol 'admin', carga los roles desde MySQL,
 // valida los campos y crea usuarios mediante POST /api/usuarios.php con protección CSRF.
 
-import Swal from "../swal-seguro.js";
+import Swal, { colorCSS } from "../swal-seguro.js";
 
 let csrfToken = "";
 
@@ -135,7 +135,7 @@ async function enviarFormulario(evento) {
       icon: "success",
       title: "Usuario creado",
       text: `Se registró "${datos.nombre_usuario}" con rol "${datos.nombre_rol}" en MySQL.`,
-      confirmButtonColor: "#e9471b",
+      confirmButtonColor: colorCSS("--color-casual"),
     });
   } catch (error) {
     Swal.fire("Error al crear usuario", error.message, "error");

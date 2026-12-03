@@ -4,7 +4,7 @@
 // manejo seguro de respuestas 204 y CRUD completo para Contactos, Paquetes, Fotografías,
 // Fotógrafos, Modelos y Usuarios.
 
-import Swal from "../swal-seguro.js";
+import Swal, { colorCSS } from "../swal-seguro.js";
 
 // =========================================================
 // ESTADO GLOBAL DE SESIÓN (en memoria)
@@ -120,6 +120,29 @@ async function apiFetch(url, opciones = {}) {
   }
 
   return datos;
+}
+
+// Valida los campos de un modal antes de enviarlo. Si falta alguno, deja el modal abierto,
+// muestra qué falta y pone el cursor en ese campo. Devuelve true solo si todo está completo.
+// Cada campo: { valor, mensaje, selector }
+function camposCompletos(campos) {
+  document.querySelectorAll(".swal2-popup [aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+  const faltante = campos.find((c) => !c.valor);
+  if (!faltante) return true;
+
+  const elemento = faltante.selector ? document.querySelector(faltante.selector) : null;
+  if (elemento) {
+    elemento.setAttribute("aria-invalid", "true");
+    elemento.focus();
+  }
+  if (typeof Swal.showValidationMessage === "function") Swal.showValidationMessage(faltante.mensaje);
+  else window.alert(faltante.mensaje);
+  return false;
+}
+
+// Avisa al menú desplegable "Paquetes" (js/menu-paquetes.js) que debe volver a pedir el catálogo.
+function avisarCambioPaquetes() {
+  window.dispatchEvent(new CustomEvent("paquetes:actualizados"));
 }
 
 // La imagen se envía como multipart; la API devuelve una ruta que se guarda en MySQL.
@@ -337,7 +360,7 @@ async function iniciarSesion(evento) {
       icon: "warning",
       title: "Campos incompletos",
       text: "Ingresa tu usuario o correo y tu contraseña.",
-      confirmButtonColor: "#e9471b",
+      confirmButtonColor: colorCSS("--color-casual"),
     });
     return;
   }
@@ -370,7 +393,7 @@ async function iniciarSesion(evento) {
       icon: "error",
       title: "Acceso denegado",
       text: error.message,
-      confirmButtonColor: "#e9471b",
+      confirmButtonColor: colorCSS("--color-casual"),
     });
   }
 }
@@ -381,8 +404,8 @@ async function cerrarSesion() {
     title: "¿Cerrar Sesión?",
     text: "¿Deseas salir del panel de administración?",
     showCancelButton: true,
-    confirmButtonColor: "#e9471b",
-    cancelButtonColor: "#666666",
+    confirmButtonColor: colorCSS("--color-casual"),
+    cancelButtonColor: colorCSS("--color-texto-suave"),
     confirmButtonText: "Sí, salir",
     cancelButtonText: "Cancelar",
   });
@@ -532,7 +555,7 @@ async function consultarMensajePorId(id) {
 
     const bloque = document.createElement("div");
     bloque.textContent = registro.mensaje;
-    bloque.style.background = "rgba(128,128,128,0.12)";
+    bloque.style.background = "var(--color-fondo-neutro)";
     bloque.style.padding = "12px";
     bloque.style.borderRadius = "6px";
     bloque.style.whiteSpace = "pre-wrap";
@@ -545,7 +568,7 @@ async function consultarMensajePorId(id) {
       title: `Detalle del Mensaje #${registro.id}`,
       html: div,
       confirmButtonText: "Cerrar",
-      confirmButtonColor: "#e9471b",
+      confirmButtonColor: colorCSS("--color-casual"),
     });
   } catch (error) {
     Swal.fire("Error", error.message, "error");
@@ -621,7 +644,7 @@ async function eliminarContacto(id) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 
@@ -703,7 +726,7 @@ async function abrirModalPaquete(paquete = null) {
   const res = await Swal.fire({
     titleText: esEdicion ? `Editar Paquete: ${paquete.nombre}` : "Nuevo Paquete",
     html: `
-      <label for="paq-slug">Slug (ej. sesion-pareja)</label>
+      <label for="paq-slug">Slug (ej. sesion-pareja; opcional, se genera con el nombre)</label>
       <input id="paq-slug" class="swal2-input" placeholder="Slug (ej. sesion-pareja)">
       <label for="paq-nombre">Nombre (ej. PAREJA)</label>
       <input id="paq-nombre" class="swal2-input" placeholder="Nombre (ej. PAREJA)">
@@ -711,9 +734,9 @@ async function abrirModalPaquete(paquete = null) {
       <input id="paq-badge" class="swal2-input" placeholder="Badge (ej. POPULAR)">
       <label for="paq-precio">Precio MXN</label>
       <input id="paq-precio" type="number" step="0.01" class="swal2-input" placeholder="Precio MXN">
-      <label for="paq-imagen">Ruta imagen (assets/imgIndex/DSC_0586.jpg)</label>
-      <input id="paq-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
-      <label for="paq-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
+      <label for="paq-imagen">Ruta imagen (ej. assets/imgIndex/DSC_0586.jpg)</label>
+      <input id="paq-imagen" class="swal2-input" placeholder="Ruta de la imagen">
+      <label for="paq-archivo">Seleccionar imagen desde tu equipo (o escribe la ruta arriba)</label>
       <input id="paq-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="paq-alt">Texto alternativo de la imagen</label>
       <input id="paq-alt" class="swal2-input" placeholder="Texto alternativo de la imagen">
@@ -732,7 +755,7 @@ async function abrirModalPaquete(paquete = null) {
       document.querySelector("#paq-nombre").value = paquete?.nombre || "";
       document.querySelector("#paq-badge").value = paquete?.badge || "";
       document.querySelector("#paq-precio").value = paquete?.precio ?? "";
-      document.querySelector("#paq-imagen").value = paquete?.imagen || "assets/imgIndex/DSC_0586.jpg";
+      document.querySelector("#paq-imagen").value = paquete?.imagen || "";
       document.querySelector("#paq-alt").value = paquete?.alt || "";
       document.querySelector("#paq-moneda").value = paquete?.moneda || "MXN";
       document.querySelector("#paq-resumen").value = paquete?.resumen || "";
@@ -752,6 +775,42 @@ async function abrirModalPaquete(paquete = null) {
           orden: idx + 1,
         };
       });
+
+      const precioNum = Number(document.querySelector("#paq-precio").value);
+      const completo = camposCompletos([
+        {
+          valor: document.querySelector("#paq-nombre").value.trim(),
+          mensaje: "El nombre del paquete es obligatorio.",
+          selector: "#paq-nombre",
+        },
+        {
+          valor: document.querySelector("#paq-badge").value.trim(),
+          mensaje: "El badge es obligatorio (ej. POPULAR).",
+          selector: "#paq-badge",
+        },
+        { valor: precioNum > 0, mensaje: "Escribe un precio mayor a 0.", selector: "#paq-precio" },
+        {
+          valor: document.querySelector("#paq-moneda").value.trim(),
+          mensaje: "La moneda es obligatoria (ej. MXN).",
+          selector: "#paq-moneda",
+        },
+        {
+          valor: document.querySelector("#paq-imagen").value.trim() || document.querySelector("#paq-archivo").files[0],
+          mensaje: "Selecciona una imagen de tu equipo o escribe su ruta.",
+          selector: "#paq-archivo",
+        },
+        {
+          valor: document.querySelector("#paq-resumen").value.trim().length >= 5,
+          mensaje: "El resumen es obligatorio (mínimo 5 caracteres).",
+          selector: "#paq-resumen",
+        },
+        {
+          valor: detalles.length > 0,
+          mensaje: "Agrega al menos un detalle (formato: Destacado | texto).",
+          selector: "#paq-detalles",
+        },
+      ]);
+      if (!completo) return false;
 
       return {
         slug: document.querySelector("#paq-slug").value.trim(),
@@ -785,6 +844,7 @@ async function abrirModalPaquete(paquete = null) {
         body: JSON.stringify(datos),
       });
     }
+    avisarCambioPaquetes();
     await Swal.fire("Guardado", "El paquete se actualizó en MySQL.", "success");
     await cargarPaquetesAdmin();
     actualizarResumen();
@@ -801,12 +861,13 @@ async function eliminarPaquete(paquete) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 
   try {
     await apiFetch(`../api/paquetes.php?id=${paquete.id_paquete}`, { method: "DELETE" });
+    avisarCambioPaquetes();
     await Swal.fire("Eliminado", "El paquete fue eliminado.", "success");
     await cargarPaquetesAdmin();
     actualizarResumen();
@@ -942,10 +1003,28 @@ async function abrirModalFotografia(foto = null) {
       const titulo = document.querySelector("#foto-titulo").value.trim();
       const descripcion = document.querySelector("#foto-desc").value.trim();
       const orientacion = document.querySelector("#foto-orientacion").value;
-      const orden = Number(document.querySelector("#foto-orden").value || 0);
+      const ordenTexto = document.querySelector("#foto-orden").value.trim();
+      const orden = Number(ordenTexto || 0);
       const archivoInput = document.querySelector("#foto-archivo");
       const archivo = archivoInput?.files?.[0] || null;
       const ruta = document.querySelector("#foto-ruta")?.value.trim() || "";
+
+      const completo = camposCompletos([
+        { valor: titulo, mensaje: "El título es obligatorio.", selector: "#foto-titulo" },
+        { valor: descripcion, mensaje: "La descripción es obligatoria.", selector: "#foto-desc" },
+        { valor: orientacion, mensaje: "Elige la orientación de la fotografía.", selector: "#foto-orientacion" },
+        {
+          valor: ordenTexto !== "" && Number.isFinite(orden),
+          mensaje: "El orden es obligatorio (ej. 1).",
+          selector: "#foto-orden",
+        },
+        {
+          valor: archivo || ruta,
+          mensaje: "Selecciona una imagen de tu dispositivo o escribe una ruta existente.",
+          selector: "#foto-archivo",
+        },
+      ]);
+      if (!completo) return false;
 
       return {
         titulo,
@@ -1026,7 +1105,7 @@ async function eliminarFotografia(foto) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 
@@ -1102,9 +1181,9 @@ async function abrirModalFotografo(fotografo = null) {
       <input id="fg-nombre" class="swal2-input" placeholder="Nombre">
       <label for="fg-especialidad">Especialidad</label>
       <input id="fg-especialidad" class="swal2-input" placeholder="Especialidad">
-      <label for="fg-imagen">Ruta imagen (assets/imgIndex/gabo.jpg)</label>
-      <input id="fg-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/gabo.jpg)">
-      <label for="fg-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
+      <label for="fg-imagen">Ruta imagen (ej. assets/imgIndex/gabo.jpg)</label>
+      <input id="fg-imagen" class="swal2-input" placeholder="Ruta de la imagen">
+      <label for="fg-archivo">Seleccionar imagen desde tu equipo (o escribe la ruta arriba)</label>
       <input id="fg-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="fg-telefono">Teléfono privado (opcional)</label>
       <input id="fg-telefono" type="tel" class="swal2-input" placeholder="Teléfono privado">
@@ -1122,7 +1201,7 @@ async function abrirModalFotografo(fotografo = null) {
     didOpen: () => {
       document.querySelector("#fg-nombre").value = fotografo?.nombre || "";
       document.querySelector("#fg-especialidad").value = fotografo?.especialidad || "";
-      document.querySelector("#fg-imagen").value = fotografo?.imagen || "assets/imgIndex/gabo.jpg";
+      document.querySelector("#fg-imagen").value = fotografo?.imagen || "";
       document.querySelector("#fg-telefono").value = fotografo?.telefono || "";
       if (fotografo?.telefono_no_legible)
         document.querySelector("#fg-telefono").placeholder =
@@ -1130,17 +1209,42 @@ async function abrirModalFotografo(fotografo = null) {
       document.querySelector("#fg-estado").value = fotografo?.estado || "ACTIVO";
       document.querySelector("#fg-descripcion").value = fotografo?.descripcion || "";
     },
-    preConfirm: () => ({
-      nombre: document.querySelector("#fg-nombre").value.trim(),
-      especialidad: document.querySelector("#fg-especialidad").value.trim(),
-      imagen: document.querySelector("#fg-imagen").value.trim(),
-      archivo: document.querySelector("#fg-archivo").files[0] || null,
-      telefono: document.querySelector("#fg-borrar-telefono").checked
-        ? ""
-        : document.querySelector("#fg-telefono").value.trim() || undefined,
-      estado: document.querySelector("#fg-estado").value,
-      descripcion: document.querySelector("#fg-descripcion").value.trim(),
-    }),
+    preConfirm: () => {
+      const completo = camposCompletos([
+        {
+          valor: document.querySelector("#fg-nombre").value.trim(),
+          mensaje: "El nombre es obligatorio.",
+          selector: "#fg-nombre",
+        },
+        {
+          valor: document.querySelector("#fg-especialidad").value.trim(),
+          mensaje: "La especialidad es obligatoria.",
+          selector: "#fg-especialidad",
+        },
+        {
+          valor: document.querySelector("#fg-imagen").value.trim() || document.querySelector("#fg-archivo").files[0],
+          mensaje: "Selecciona una imagen de tu equipo o escribe su ruta.",
+          selector: "#fg-archivo",
+        },
+        {
+          valor: document.querySelector("#fg-descripcion").value.trim().length >= 10,
+          mensaje: "La biografía es obligatoria (mínimo 10 caracteres).",
+          selector: "#fg-descripcion",
+        },
+      ]);
+      if (!completo) return false;
+      return {
+        nombre: document.querySelector("#fg-nombre").value.trim(),
+        especialidad: document.querySelector("#fg-especialidad").value.trim(),
+        imagen: document.querySelector("#fg-imagen").value.trim(),
+        archivo: document.querySelector("#fg-archivo").files[0] || null,
+        telefono: document.querySelector("#fg-borrar-telefono").checked
+          ? ""
+          : document.querySelector("#fg-telefono").value.trim() || undefined,
+        estado: document.querySelector("#fg-estado").value,
+        descripcion: document.querySelector("#fg-descripcion").value.trim(),
+      };
+    },
   });
 
   if (!res.isConfirmed) return;
@@ -1174,7 +1278,7 @@ async function eliminarFotografo(fotografo) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 
@@ -1243,9 +1347,9 @@ async function abrirModalModelo(modelo = null) {
     html: `
       <label for="mod-nombre">Nombre</label>
       <input id="mod-nombre" class="swal2-input" placeholder="Nombre">
-      <label for="mod-imagen">Ruta imagen (assets/imgIndex/DSC_0586.jpg)</label>
-      <input id="mod-imagen" class="swal2-input" placeholder="Ruta imagen (assets/imgIndex/DSC_0586.jpg)">
-      <label for="mod-archivo">Seleccionar imagen desde tu equipo (opcional)</label>
+      <label for="mod-imagen">Ruta imagen (ej. assets/imgIndex/DSC_0586.jpg)</label>
+      <input id="mod-imagen" class="swal2-input" placeholder="Ruta de la imagen">
+      <label for="mod-archivo">Seleccionar imagen desde tu equipo (o escribe la ruta arriba)</label>
       <input id="mod-archivo" type="file" accept="image/jpeg,image/png,image/webp" class="swal2-file">${AVISO_IMAGEN}
       <label for="mod-telefono">Teléfono privado (opcional)</label>
       <input id="mod-telefono" type="tel" class="swal2-input" placeholder="Teléfono privado">
@@ -1262,7 +1366,7 @@ async function abrirModalModelo(modelo = null) {
     cancelButtonText: "Cancelar",
     didOpen: () => {
       document.querySelector("#mod-nombre").value = modelo?.nombre || "";
-      document.querySelector("#mod-imagen").value = modelo?.imagen || "assets/imgIndex/DSC_0586.jpg";
+      document.querySelector("#mod-imagen").value = modelo?.imagen || "";
       document.querySelector("#mod-telefono").value = modelo?.telefono || "";
       if (modelo?.telefono_no_legible)
         document.querySelector("#mod-telefono").placeholder =
@@ -1270,16 +1374,36 @@ async function abrirModalModelo(modelo = null) {
       document.querySelector("#mod-estado").value = modelo?.estado || "ACTIVO";
       document.querySelector("#mod-descripcion").value = modelo?.descripcion || "";
     },
-    preConfirm: () => ({
-      nombre: document.querySelector("#mod-nombre").value.trim(),
-      imagen: document.querySelector("#mod-imagen").value.trim(),
-      archivo: document.querySelector("#mod-archivo").files[0] || null,
-      telefono: document.querySelector("#mod-borrar-telefono").checked
-        ? ""
-        : document.querySelector("#mod-telefono").value.trim() || undefined,
-      estado: document.querySelector("#mod-estado").value,
-      descripcion: document.querySelector("#mod-descripcion").value.trim(),
-    }),
+    preConfirm: () => {
+      const completo = camposCompletos([
+        {
+          valor: document.querySelector("#mod-nombre").value.trim(),
+          mensaje: "El nombre es obligatorio.",
+          selector: "#mod-nombre",
+        },
+        {
+          valor: document.querySelector("#mod-imagen").value.trim() || document.querySelector("#mod-archivo").files[0],
+          mensaje: "Selecciona una imagen de tu equipo o escribe su ruta.",
+          selector: "#mod-archivo",
+        },
+        {
+          valor: document.querySelector("#mod-descripcion").value.trim().length >= 10,
+          mensaje: "La descripción es obligatoria (mínimo 10 caracteres).",
+          selector: "#mod-descripcion",
+        },
+      ]);
+      if (!completo) return false;
+      return {
+        nombre: document.querySelector("#mod-nombre").value.trim(),
+        imagen: document.querySelector("#mod-imagen").value.trim(),
+        archivo: document.querySelector("#mod-archivo").files[0] || null,
+        telefono: document.querySelector("#mod-borrar-telefono").checked
+          ? ""
+          : document.querySelector("#mod-telefono").value.trim() || undefined,
+        estado: document.querySelector("#mod-estado").value,
+        descripcion: document.querySelector("#mod-descripcion").value.trim(),
+      };
+    },
   });
 
   if (!res.isConfirmed) return;
@@ -1313,7 +1437,7 @@ async function eliminarModelo(modelo) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 
@@ -1440,7 +1564,7 @@ async function eliminarUsuario(usuario) {
     showCancelButton: true,
     confirmButtonText: "Sí, eliminar",
     cancelButtonText: "Cancelar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
   if (!conf.isConfirmed) return;
 

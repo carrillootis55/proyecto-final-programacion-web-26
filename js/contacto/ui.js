@@ -1,7 +1,7 @@
 // Aqui la vista se muestra y limpia mensajes de error en el DOM.
 
 //Se importa SweetAlert2 desde node_modules
-import Swal from "../swal-seguro.js";
+import Swal, { colorCSS } from "../swal-seguro.js";
 
 // Muestra cada error debajo del campo correspondiente.
 export function mostrarErrores(formulario, errores) {
@@ -57,7 +57,7 @@ export function alertaContacto(nombre) {
     title: "¡Mensaje validado correctamente!",
     text: `¡Gracias, ${nombre}! Tu mensaje ha sido recibido y guardado correctamente en nuestro servidor. Nos comunicaremos contigo a la brevedad.`,
     confirmButtonText: "Aceptar",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
 }
 
@@ -67,7 +67,7 @@ export function alertaError(texto = "Por favor, completa y corrige los campos re
     title: "Revisa los campos del formulario",
     text: texto,
     confirmButtonText: "Entendido",
-    confirmButtonColor: "#e9471b",
+    confirmButtonColor: colorCSS("--color-casual"),
   });
 }
 
@@ -77,8 +77,8 @@ export function alertaConfirmacion(titulo, texto, textoBotonConfirmar = "Sí, co
     title: titulo,
     text: texto,
     showCancelButton: true,
-    confirmButtonColor: "#e9471b",
-    cancelButtonColor: "#666666",
+    confirmButtonColor: colorCSS("--color-casual"),
+    cancelButtonColor: colorCSS("--color-texto-suave"),
     confirmButtonText: textoBotonConfirmar,
     cancelButtonText: "Cancelar",
   });

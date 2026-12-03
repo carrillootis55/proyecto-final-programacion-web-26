@@ -1,12 +1,10 @@
 <?php
 // api/auth.php reescrito para autenticar contra
 // la tabla `usuarios` de MySQL mediante PDO, utilizando password_verify() con
-// hashes bcrypt. Elimina las credenciales fijas 'admin/admin123'.
+// hashes bcrypt.
 // Implementa inicio de sesión, cierre de sesión, verificación de sesión y
-// consulta del token CSRF para el frontend.
-//
 // Columnas reales de la tabla `usuarios`:
-//   id_usuario, nombre_usuario, correo, password_hash, id_rol, estado (ENUM ACTIVO/INACTIVO)
+// id_usuario, nombre_usuario, correo, password_hash, id_rol, estado (ENUM ACTIVO/INACTIVO)
 //
 // Roles reales (tabla `roles`, campo `nombre`):
 //   1 = admin | 2 = gestor_catalogo | 3 = gestor_contenido
